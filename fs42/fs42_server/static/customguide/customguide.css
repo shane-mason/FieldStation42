@@ -92,6 +92,10 @@ body {
   flex-shrink: 0;
 }
 
+#guide-header[hidden] {
+  display: none;
+}
+
 #guide-wrapper.header-bottom #guide-header {
   order: 2;
 }
@@ -114,6 +118,10 @@ body {
 
 #guide-scroll-strip {
   padding: 0.5em var(--h-padding, 1em) var(--v-padding, 0.5em);
+}
+
+#guide-scroll-strip.looping {
+  padding-block: 0;
 }
 
 .time-slot-heading {
@@ -180,11 +188,41 @@ body {
   opacity: 0.7;
 }
 
+html.compact-guide {
+  --font-size: 11px;
+  --h-padding: 6px;
+}
+
+.compact-guide .listing-row .channel-info {
+  flex: 0 0 36%;
+  min-width: 0;
+}
+
+.compact-guide .channel-number {
+  min-width: 2em;
+}
+
+.compact-guide :is(.channel-name, .show-title) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ===== GRID LAYOUT (90s / 00s themes) ===== */
 
 #guide-listings.grid-mode {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  padding-inline: min(0px, 5vw);
+}
+
+/* Sets padding for CRT screen  */
+@media (height < 500px) {
+  #guide-listings.grid-mode {
+    padding-inline: 40px;
+  }
 }
 
 #top-panel {
@@ -304,11 +342,13 @@ body {
 
 #grid-listings {
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   position: relative;
 }
 
-#grid-scroll-strip {
+#grid-scroll-strip,
+#grid-scroll-strip-clone {
   position: absolute;
   top: 0;
   left: 0;

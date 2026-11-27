@@ -1,608 +1,1861 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+		/>
+		<title>Remote Control - FieldStation42</title>
+		<link
+			rel="stylesheet"
+			href="https://unpkg.com/purecss@3.0.0/build/pure-min.css"
+		/>
+		<link
+			rel="stylesheet"
+			href="https://unpkg.com/purecss@3.0.0/build/grids-responsive-min.css"
+		/>
+		<link rel="stylesheet" id="theme-css" href="/static/themes/default.css" />
+		<link rel="stylesheet" href="/static/remote.css" />
+	</head>
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Remote Control - FieldStation42</title>
-    <link rel="stylesheet" href="https://unpkg.com/purecss@3.0.0/build/pure-min.css">
-    <link rel="stylesheet" href="https://unpkg.com/purecss@3.0.0/build/grids-responsive-min.css">
-    <link rel="stylesheet" id="theme-css" href="/static/themes/default.css">
-</head>
+	<body>
+		<div
+			class="restart-overlay"
+			id="restart-overlay"
+			aria-hidden="true"
+			aria-modal="true"
+			role="dialog"
+			aria-labelledby="restart-modal-title"
+		>
+			<div class="restart-modal">
+				<div class="restart-spinner" aria-hidden="true"></div>
+				<h2 id="restart-modal-title">Restarting fs42.service</h2>
+				<p id="restart-modal-message">Waiting for the Web UI to return…</p>
+			</div>
+		</div>
+		<script src="/static/common.js"></script>
+		<script src="/static/fs42_client.js"></script>
+		<script>
+			// Initialize theme
+			document.addEventListener('DOMContentLoaded', function () {
+				window.fs42Common.initTheme();
+			});
+		</script>
+		<div class="remote-container" id="remote-container" data-layout="desktop">
+			<div class="remote-brand">FieldStation42</div>
+			<div class="remote-header">
+				<button class="remote-btn power-btn" data-key="services_shutdown">
+					<svg
+						class="remote-icon"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						<path d="M12 3v9M7 6a8 8 0 1 0 10 0" />
+					</svg>
+					<span>POWER OFF</span>
+				</button>
+				<label class="remote-layout-picker">
+					<span>Mobile</span>
+					<input
+						type="checkbox"
+						id="remote-layout"
+						role="switch"
+						aria-label="Use full layout"
+						checked
+					/>
+					<span class="remote-layout-track" aria-hidden="true"></span>
+					<span>Full</span>
+				</label>
+				<button
+					class="remote-btn power-btn restart-btn"
+					data-key="services_restart"
+				>
+					<svg
+						class="remote-icon"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" />
+					</svg>
+					<span>RESTART</span>
+				</button>
+			</div>
 
-<body>
-    <script src="/static/common.js"></script>
-    <script src="/static/fs42_client.js"></script>
-    <script>
-        // Initialize theme
-        document.addEventListener('DOMContentLoaded', function () {
-            window.fs42Common.initTheme();
-        });
-    </script>
-    <div class="remote-container">
-        <div class="remote-header">
-            <div class="remote-brand">FieldStation42</div>
-            <button class="remote-btn power-btn" data-key="power">STOP</button>
-        </div>
-        
-        <div class="remote-screen" id="remote-display">
-            Ready
-        </div>
+			<div class="remote-screen" id="remote-display">
+				<span class="remote-display-fill" aria-hidden="true"></span>
+				<span class="remote-display-readout"
+					><span id="remote-display-text">Ready</span></span
+				>
+				<span class="remote-display-fill" aria-hidden="true"></span>
+			</div>
 
-        <!-- Number Pad -->
-        <div class="button-grid number-pad" id="number-pad">
-            <button class="remote-btn number-btn" data-key="1">1</button>
-            <button class="remote-btn number-btn" data-key="2">2</button>
-            <button class="remote-btn number-btn" data-key="3">3</button>
-            <button class="remote-btn number-btn" data-key="4">4</button>
-            <button class="remote-btn number-btn" data-key="5">5</button>
-            <button class="remote-btn number-btn" data-key="6">6</button>
-            <button class="remote-btn number-btn" data-key="7">7</button>
-            <button class="remote-btn number-btn" data-key="8">8</button>
-            <button class="remote-btn number-btn" data-key="9">9</button>
-            <button class="remote-btn number-btn pad-toggle-btn" data-key="pad_toggle">NAV</button>
-            <button class="remote-btn number-btn zero-btn" data-key="0">0</button>
-            <!-- Clears a half-typed channel number, or a half-typed parental PIN. -->
-            <button class="remote-btn number-btn clear-btn" data-key="clear">CLR</button>
-        </div>
+			<!-- Number Pad -->
+			<div class="button-grid number-pad" id="number-pad">
+				<button class="remote-btn number-btn" data-key="1">1</button>
+				<button class="remote-btn number-btn" data-key="2">2</button>
+				<button class="remote-btn number-btn" data-key="3">3</button>
+				<button class="remote-btn number-btn" data-key="4">4</button>
+				<button class="remote-btn number-btn" data-key="5">5</button>
+				<button class="remote-btn number-btn" data-key="6">6</button>
+				<button class="remote-btn number-btn" data-key="7">7</button>
+				<button class="remote-btn number-btn" data-key="8">8</button>
+				<button class="remote-btn number-btn" data-key="9">9</button>
+				<button
+					class="remote-btn number-btn pad-toggle-btn"
+					data-key="pad_toggle"
+					aria-label="Show navigation pad"
+					title="Show navigation pad"
+				>
+					<svg
+						class="remote-icon"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="m9 5 3-3 3 3M5 9l-3 3 3 3m14-6 3 3-3 3M9 19l3 3 3-3" />
+						<circle cx="12" cy="12" r="2" />
+					</svg>
+				</button>
+				<button class="remote-btn number-btn zero-btn" data-key="0">0</button>
+				<!-- Clears a half-typed channel number, or a half-typed parental PIN. -->
+				<button class="remote-btn number-btn clear-btn" data-key="clear">
+					CLR
+				</button>
+			</div>
 
-        <!-- Nav Pad - swaps in for the number pad to drive web channels (guide, PPV). -->
-        <div class="button-grid nav-pad" id="nav-pad" hidden>
-            <button class="remote-btn nav-btn nav-up" data-key="nav_up">▲</button>
-            <button class="remote-btn nav-btn nav-left" data-key="nav_left">◀</button>
-            <button class="remote-btn nav-btn nav-enter" data-key="nav_enter">OK</button>
-            <button class="remote-btn nav-btn nav-right" data-key="nav_right">▶</button>
-            <button class="remote-btn nav-btn pad-toggle-btn" data-key="pad_toggle">123</button>
-            <button class="remote-btn nav-btn nav-down" data-key="nav_down">▼</button>
-        </div>
+			<!-- Nav Pad - swaps in for the number pad to drive web channels (guide, PPV). -->
+			<div class="button-grid nav-pad" id="nav-pad" hidden>
+				<button
+					class="remote-btn nav-btn nav-up"
+					data-key="nav_up"
+					aria-label="Up"
+				>
+					▲
+				</button>
+				<button
+					class="remote-btn nav-btn nav-back"
+					data-key="nav_back"
+					aria-label="Back"
+					title="Back"
+				>
+					<svg
+						class="remote-icon"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="m10 6-6 6 6 6M4 12h16" />
+					</svg>
+				</button>
+				<button
+					class="remote-btn nav-btn nav-left"
+					data-key="nav_left"
+					aria-label="Left"
+				>
+					◀
+				</button>
+				<button class="remote-btn nav-btn nav-enter" data-key="nav_enter">
+					OK
+				</button>
+				<button
+					class="remote-btn nav-btn nav-right"
+					data-key="nav_right"
+					aria-label="Right"
+				>
+					▶
+				</button>
+				<button
+					class="remote-btn nav-btn pad-toggle-btn"
+					data-key="pad_toggle"
+					aria-label="Show number pad"
+					title="Show number pad"
+				>
+					<svg
+						class="remote-icon"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="3"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						<path
+							d="M6 5h0m6 0h0m6 0h0M6 12h0m6 0h0m6 0h0M6 19h0m6 0h0m6 0h0"
+						/>
+					</svg>
+				</button>
+				<button
+					class="remote-btn nav-btn nav-down"
+					data-key="nav_down"
+					aria-label="Down"
+				>
+					▼
+				</button>
+				<button
+					class="remote-btn nav-btn remote-keyboard-btn"
+					data-key="type_keyboard"
+					aria-label="Open phone keyboard"
+					title="Open phone keyboard"
+				>
+					<svg
+						class="remote-icon"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						<rect x="2" y="5" width="20" height="14" rx="2" />
+						<path d="M6 9h0m4 0h0m4 0h0m4 0h0M6 14h0m4 0h8" />
+					</svg>
+				</button>
+				<div
+					class="button-grid playback-section"
+					id="playback-controls"
+					aria-label="PPV playback controls"
+				>
+					<button
+						class="remote-btn function-btn"
+						data-key="playback_prev"
+						disabled
+						aria-label="Rewind 10 seconds"
+						title="Rewind 10 seconds"
+					>
+						<span aria-hidden="true"
+							><span class="playback-step-label">−10 s</span
+							><svg
+								class="remote-icon"
+								viewBox="0 0 24 24"
+								fill="currentColor"
+								aria-hidden="true"
+							>
+								<path d="m12 5-9 7 9 7V5Zm9 0-9 7 9 7V5Z" /></svg
+						></span>
+					</button>
+					<button
+						class="remote-btn function-btn playback-toggle-btn"
+						id="playback-toggle"
+						data-key="playback_toggle"
+						disabled
+						aria-label="Play or pause"
+					>
+						<svg
+							class="remote-icon"
+							viewBox="0 0 24 24"
+							fill="currentColor"
+							aria-hidden="true"
+						>
+							<path d="M3 5v14l9-7-9-7Zm11 0h3v14h-3V5Zm5 0h3v14h-3V5Z" />
+						</svg>
+					</button>
+					<button
+						class="remote-btn function-btn"
+						data-key="playback_stop"
+						disabled
+						aria-label="Stop"
+					>
+						<svg
+							class="remote-icon"
+							viewBox="0 0 24 24"
+							fill="currentColor"
+							aria-hidden="true"
+						>
+							<rect x="5" y="5" width="14" height="14" rx="1" />
+						</svg>
+					</button>
+					<button
+						class="remote-btn function-btn"
+						data-key="playback_next"
+						disabled
+						aria-label="Fast forward 10 seconds"
+						title="Fast forward 10 seconds"
+					>
+						<span aria-hidden="true"
+							><span class="playback-step-label">+10 s</span
+							><svg
+								class="remote-icon"
+								viewBox="0 0 24 24"
+								fill="currentColor"
+								aria-hidden="true"
+							>
+								<path d="m3 5 9 7-9 7V5Zm9 0 9 7-9 7V5Z" /></svg
+						></span>
+					</button>
+				</div>
+			</div>
+			<input
+				id="remote-typing-input"
+				type="text"
+				aria-label="Type a PPV movie search"
+				autocomplete="off"
+				autocorrect="off"
+				autocapitalize="off"
+				spellcheck="false"
+			/>
 
-        <!-- Volume and Channel Controls in Vertical Columns -->
-        <div class="button-grid volume-channel-section">
-            <button class="remote-btn volume-btn" data-key="vol_up">VOL +</button>
-            <button class="remote-btn channel-btn" data-key="ch_up">CH ▲</button>
-            <button class="remote-btn volume-btn" data-key="vol_down">VOL -</button>
-            <button class="remote-btn channel-btn" data-key="ch_down">CH ▼</button>
-        </div>
+			<!-- Volume and Channel Controls in Vertical Columns -->
+			<div class="button-grid volume-channel-section">
+				<div
+					class="remote-control-column"
+					role="group"
+					aria-labelledby="remote-volume-label"
+				>
+					<span class="remote-control-label" id="remote-volume-label"
+						>VOLUME</span
+					>
+					<button
+						class="remote-btn volume-btn"
+						data-key="vol_up"
+						aria-label="Volume up"
+						title="Volume up"
+					>
+						<!-- VOL UP -->
+						<svg
+							class="remote-icon"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M5 12h14M12 5v14" />
+						</svg>
+					</button>
+					<button
+						class="remote-btn volume-btn"
+						data-key="vol_down"
+						aria-label="Volume down"
+						title="Volume down"
+					>
+						<!-- VOL DOWN -->
+						<svg
+							class="remote-icon"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M5 12h14" />
+						</svg>
+					</button>
+					<button
+						class="remote-btn volume-btn"
+						data-key="mute"
+						aria-label="Mute"
+						title="Mute"
+					>
+						<!-- MUTE -->
+						<svg
+							class="remote-icon"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6" />
+						</svg>
+					</button>
+				</div>
+				<div
+					class="remote-control-column"
+					role="group"
+					aria-labelledby="remote-channel-label"
+				>
+					<span class="remote-control-label" id="remote-channel-label"
+						>CHANNEL</span
+					>
+					<button
+						class="remote-btn channel-btn"
+						data-key="ch_up"
+						aria-label="Channel up"
+						title="Channel up"
+					>
+						<!-- CH UP -->
+						<svg
+							class="remote-icon"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="m5 15 7-7 7 7" />
+						</svg>
+					</button>
+					<button
+						class="remote-btn channel-btn"
+						data-key="ch_down"
+						aria-label="Channel down"
+						title="Channel down"
+					>
+						<!-- CH DOWN -->
+						<svg
+							class="remote-icon"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="m5 9 7 7 7-7" />
+						</svg>
+					</button>
+					<button
+						type="button"
+						class="remote-btn channel-btn"
+						id="previous-channel"
+						data-key="ch_prev"
+						aria-label="Previous channel"
+						disabled
+					>
+						PREV CH
+					</button>
+				</div>
+			</div>
 
-        <!-- Currently Playing Display -->
-        <div class="now-playing">
-            <div class="now-playing-label">NOW PLAYING</div>
-            <div class="now-playing-network" id="now-playing-network">No network</div>
-            <div class="now-playing-status" id="now-playing-status">Stopped</div>
-            <div class="now-playing-title" id="now-playing-title">No program selected</div>
-        </div>
+			<!-- Currently Playing Display -->
+			<div class="now-playing">
+				<button
+					type="button"
+					class="now-playing-label now-playing-toggle"
+					id="now-playing-toggle"
+					aria-expanded="false"
+					aria-controls="now-playing-guide"
+					aria-label="Now Playing: show scrolling TV guide"
+				>
+					NOW PLAYING
+				</button>
+				<div id="now-playing-details">
+					<div class="now-playing-network" id="now-playing-network">
+						No network
+					</div>
+					<div class="now-playing-status" id="now-playing-status">Stopped</div>
+					<div class="now-playing-title" id="now-playing-title">
+						No program selected
+					</div>
+					<div class="playback-timeline" id="playback-timeline" hidden>
+						<input
+							id="playback-timeline-slider"
+							type="range"
+							min="0"
+							max="1"
+							value="0"
+							disabled
+							aria-label="Current video playback position"
+						/>
+						<div class="playback-timeline-values">
+							<div><span id="timeline-start">0:00</span></div>
+							<div><span id="timeline-current">0:00</span></div>
+							<div><span id="timeline-end">0:00</span></div>
+						</div>
+					</div>
+				</div>
+				<iframe
+					id="now-playing-guide"
+					title="Scrolling TV guide"
+					tabindex="-1"
+					hidden
+				></iframe>
+			</div>
 
-        <!-- Function Buttons -->
-        <div class="button-grid function-section">
-            <button class="remote-btn function-btn" data-key="guide">GUIDE</button>
-            <button class="remote-btn function-btn" data-key="exit">EXIT</button>
-            <button class="remote-btn function-btn" data-key="mute">MUTE</button>
-            <button class="remote-btn function-btn" data-key="info">INFO</button>
-            <!-- Cycle MPV tracks without changing channel playback. The player shows
-                 the selected audio/subtitle track on MPV's on-screen display. -->
-            <button class="remote-btn function-btn" data-key="subtitles">SUBS</button>
-            <button class="remote-btn function-btn" data-key="audio">AUDIO</button>
-        </div>
-    </div>
+			<!-- Function Buttons -->
+			<div class="button-grid function-section">
+				<button class="remote-btn function-btn" data-key="guide">GUIDE</button>
+				<button class="remote-btn function-btn" data-key="exit">EXIT</button>
+				<button class="remote-btn function-btn" data-key="info">INFO</button>
+				<button
+					class="remote-btn function-btn"
+					data-key="subtitles"
+					aria-haspopup="dialog"
+				>
+					SUBS
+				</button>
+				<button
+					class="remote-btn function-btn"
+					data-key="audio"
+					aria-haspopup="dialog"
+				>
+					AUDIO
+				</button>
+				<button
+					class="remote-btn function-btn"
+					data-key="stations"
+					aria-haspopup="dialog"
+				>
+					STATIONS
+				</button>
+			</div>
+		</div>
 
-    <script>
-        // Basic remote control functionality
-        const display = document.getElementById('remote-display');
-        const nowPlayingNetwork = document.getElementById('now-playing-network');
-        const nowPlayingStatus = document.getElementById('now-playing-status');
-        const nowPlayingTitle = document.getElementById('now-playing-title');
-        let currentChannel = '001';
-        let volume = 50;
-        let muted = false;
-        let statusPollInterval = null;
-        let channelInput = '';
-        let channelInputTimeout = null;
-        let isInputtingChannel = false;
-        let volumeDisplayTimeout = null;
-        let isShowingVolume = false;
-        let isShowingInfo = false;
-        let infoMode = 'playing'; // 'playing' or 'system'
-        let padMode = 'number'; // 'number' or 'nav'
-        // Mirrors the player status: while a station is locked, digits enter the
-        // PIN instead of changing channel (same rule as fs42/pi/remote_controller.py).
-        let awaitingPin = false;
-        let pinDigitsEntered = 0;
+		<dialog
+			class="station-picker"
+			id="station-picker"
+			aria-labelledby="station-picker-title"
+		>
+			<div class="station-picker-header">
+				<h2 id="station-picker-title">Stations</h2>
+				<form method="dialog">
+					<button class="pure-button popup-close" aria-label="Close" title="Close" autofocus>×</button>
+				</form>
+			</div>
+			<div id="station-picker-status" role="status"></div>
+			<fieldset
+				class="station-picker-list"
+				id="station-picker-list"
+				aria-label="Configured channels"
+			>
+				<div class="station-picker-grid"></div>
+			</fieldset>
+		</dialog>
+		<dialog
+			class="station-picker"
+			id="media-track-picker"
+			aria-labelledby="media-track-picker-title"
+		>
+			<div class="station-picker-header">
+				<h2 id="media-track-picker-title">Subtitles</h2>
+				<form method="dialog">
+					<button class="pure-button popup-close" aria-label="Close" title="Close" autofocus>×</button>
+				</form>
+			</div>
+			<div id="media-track-picker-status" role="status"></div>
+			<fieldset
+				class="subtitle-style-options"
+				id="subtitle-style-options"
+				aria-label="Subtitle appearance"
+				hidden
+				disabled
+			>
+				<div
+					class="subtitle-position-picker"
+					role="group"
+					aria-labelledby="subtitle-position-label"
+				>
+					<span id="subtitle-position-label">Position</span>
+					<div class="subtitle-position-buttons">
+						<!-- Top -->
+						<button
+							type="button"
+							class="pure-button"
+							data-subtitle-position="22"
+							aria-pressed="false"
+							aria-label="Top"
+							title="Top"
+						>
+							<svg
+								class="remote-icon"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								aria-hidden="true"
+							>
+								<rect x="3" y="3" width="18" height="18" rx="2" />
+								<path d="M7 7h10" />
+							</svg>
+						</button>
+						<!-- Center -->
+						<button
+							type="button"
+							class="pure-button"
+							data-subtitle-position="50"
+							aria-pressed="false"
+							aria-label="Center"
+							title="Center"
+						>
+							<svg
+								class="remote-icon"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								aria-hidden="true"
+							>
+								<rect x="3" y="3" width="18" height="18" rx="2" />
+								<path d="M7 12h10" />
+							</svg>
+						</button>
+						<!-- Bottom -->
+						<button
+							type="button"
+							class="pure-button"
+							data-subtitle-position="100"
+							aria-pressed="false"
+							aria-label="Bottom"
+							title="Bottom"
+						>
+							<svg
+								class="remote-icon"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								aria-hidden="true"
+							>
+								<rect x="3" y="3" width="18" height="18" rx="2" />
+								<path d="M7 17h10" />
+							</svg>
+						</button>
+					</div>
+				</div>
+				<label>
+					Background
+					<select id="subtitle-background" name="background">
+						<option value="none">None (default)</option>
+						<option value="translucent">Translucent black</option>
+						<option value="solid">Solid black</option>
+					</select>
+				</label>
+				<div
+					id="subtitle-style-status"
+					role="status"
+					hidden
+				></div>
+			</fieldset>
+			<fieldset
+				class="station-picker-list"
+				id="media-track-picker-list"
+				aria-labelledby="media-track-picker-title"
+			></fieldset>
+		</dialog>
 
-        const numberPad = document.getElementById('number-pad');
-        const navPad = document.getElementById('nav-pad');
+		<script>
+			const remoteContainer = document.getElementById('remote-container');
+			const remoteLayout = document.getElementById('remote-layout');
+			const remoteLayoutKey = 'fs42-remote-layout';
+			const phoneViewport = window.matchMedia(
+				'(max-width: 639px), (max-width: 1000px) and (pointer: coarse)',
+			);
 
-        // Sample program data (could be fetched from API later)
-        const programData = {
-            '001': { title: 'Morning News', info: 'Local and world news updates' },
-            '002': { title: 'Classic Movies', info: 'The Maltese Falcon (1941)' },
-            '003': { title: 'Nature Documentary', info: 'Wildlife of the Amazon' },
-            '004': { title: 'Cooking Show', info: 'Italian Pasta Masterclass' },
-            '005': { title: 'Sitcom Reruns', info: 'Comedy Hour Marathon' },
-        };
+			let initialLayout = phoneViewport.matches ? 'mobile' : 'desktop';
+			try {
+				const savedLayout = localStorage.getItem(remoteLayoutKey);
+				if (['mobile', 'iphone-17', 'iphone-air'].includes(savedLayout)) {
+					initialLayout = 'mobile';
+				} else if (savedLayout === 'desktop') {
+					initialLayout = 'desktop';
+				}
+			} catch {
+				// The layout remains available when browser storage is disabled.
+			}
+			remoteLayout.checked = initialLayout === 'desktop';
+			remoteContainer.dataset.layout = initialLayout;
+			remoteLayout.addEventListener('change', () => {
+				const layout = remoteLayout.checked ? 'desktop' : 'mobile';
+				remoteContainer.dataset.layout = layout;
+				try {
+					localStorage.setItem(remoteLayoutKey, layout);
+				} catch {
+					// Keep the current selection for this page.
+				}
+			});
 
-        function updateNowPlaying(channel) {
-            const program = programData[channel];
-            if (program) {
-                nowPlayingTitle.textContent = program.title;
-                nowPlayingInfo.textContent = program.info;
-            } else {
-                nowPlayingTitle.textContent = `Channel ${channel}`;
-                nowPlayingInfo.textContent = 'Program information unavailable';
-            }
-        }
+			// Basic remote control functionality
+			const display = document.getElementById('remote-display-text');
+			const displayReadout = display.parentElement;
+			function updateUnlitSegments() {
+				displayReadout.dataset.unlit = display.textContent.replace(
+					/[a-z0-9]/gi,
+					'~',
+				);
+			}
+			updateUnlitSegments();
+			new MutationObserver(updateUnlitSegments).observe(display, {
+				childList: true,
+				characterData: true,
+				subtree: true,
+			});
+			document.fonts.load('14px "DSEG14 Classic Mini"', '~').then(
+				(fonts) => {
+					if (!fonts.length) return;
+					displayReadout.classList.add('has-segments');
+					for (const fill of displayReadout.parentElement.querySelectorAll(
+						'.remote-display-fill',
+					)) {
+						fill.dataset.unlit = '~'.repeat(80);
+					}
+				},
+				() => {},
+			);
+			const nowPlayingNetwork = document.getElementById('now-playing-network');
+			const nowPlayingStatus = document.getElementById('now-playing-status');
+			const nowPlayingTitle = document.getElementById('now-playing-title');
+			const nowPlayingGuide = document.getElementById('now-playing-guide');
+			const nowPlayingToggle = document.getElementById('now-playing-toggle');
 
-        // What the display falls back to whenever nothing transient is showing.
-        function idleDisplayText() {
-            if (awaitingPin) {
-                return pinDigitsEntered > 0 ? '•'.repeat(pinDigitsEntered) : 'ENTER PIN';
-            }
-            return `CH ${currentChannel}`;
-        }
+			nowPlayingToggle.closest('.now-playing').addEventListener('click', () => {
+				const showGuide = nowPlayingGuide.hidden;
+				nowPlayingGuide.hidden = !showGuide;
+				nowPlayingToggle.setAttribute('aria-expanded', String(showGuide));
+				nowPlayingToggle.setAttribute(
+					'aria-label',
+					showGuide ? 'TV Guide: return to Now Playing' : 'Now Playing: show scrolling TV guide',
+				);
+				if (showGuide) {
+					nowPlayingGuide.src = '/static/customguide/customguide.html?compact=1';
+				} else {
+					nowPlayingGuide.removeAttribute('src');
+				}
+			});
+			let currentChannel = null;
+			let previousChannelAvailable = false;
+			let tuningPreviousChannel = false;
+			const previousChannelButton = document.getElementById('previous-channel');
+			let volume = 50;
+			let muted = false;
+			let statusPollInterval = null;
+			let channelInput = '';
+			let channelInputTimeout = null;
+			let isInputtingChannel = false;
+			let volumeDisplayTimeout = null;
+			let isShowingVolume = false;
+			let isShowingInfo = false;
+			let infoMode = 'playing'; // 'playing' or 'system'
+			let padMode = 'number'; // 'number' or 'nav'
+			// Mirrors the player status: while a station is locked, digits enter the
+			// PIN instead of changing channel (same rule as fs42/pi/remote_controller.py).
+			let awaitingPin = false;
+			let pinDigitsEntered = 0;
 
-        function updateNowPlayingFromStatus(status) {
-            awaitingPin = !!status.awaiting_pin;
-            pinDigitsEntered = status.pin_digits_entered || 0;
+			const numberPad = document.getElementById('number-pad');
+			const navPad = document.getElementById('nav-pad');
+			const playbackControls = document.getElementById('playback-controls');
+			const remoteTypingInput = document.getElementById('remote-typing-input');
+			let lastRemoteTypingValue = '';
+			let remoteTypingQueue = Promise.resolve();
+			function remoteKeyForCharacter(character) {
+				const specialKeys = {
+					' ': 'Space',
+					"'": 'Apostrophe',
+					',': 'Comma',
+					'-': 'Hyphen',
+					'.': 'Period',
+					'/': 'Slash',
+					':': 'Colon',
+					';': 'Semicolon',
+					'?': 'Question',
+					'!': 'Exclamation',
+				};
+				if (specialKeys[character]) return specialKeys[character];
+				if (/^[a-z0-9]$/i.test(character)) return character.toUpperCase();
+				return null;
+			}
+			remoteTypingInput.addEventListener('focus', () => {
+				lastRemoteTypingValue = remoteTypingInput.value;
+			});
+			remoteTypingInput.addEventListener('input', () => {
+				const value = remoteTypingInput.value;
+				let prefixLength = 0;
+				while (
+					prefixLength < lastRemoteTypingValue.length &&
+					prefixLength < value.length &&
+					lastRemoteTypingValue[prefixLength] === value[prefixLength]
+				)
+					prefixLength++;
+				const toSend = [];
+				for (let i = prefixLength; i < lastRemoteTypingValue.length; i++)
+					toSend.push('Backspace');
+				for (const character of value.slice(prefixLength)) {
+					const keyName = remoteKeyForCharacter(character);
+					if (keyName) toSend.push(keyName);
+				}
+				lastRemoteTypingValue = value;
+				if (!toSend.length) return;
+				remoteTypingQueue = remoteTypingQueue
+					.then(async () => {
+						for (const keyName of toSend) {
+							await window.fs42Api.post(`player/web/key/${keyName}`);
+						}
+					})
+					.catch((error) => {
+						console.error('Text input failed:', error);
+						display.textContent = 'TYPE ERROR';
+					});
+			});
+			const stationPpvCache = new Map();
+			let ppvVideoPlaying = false;
+			let ppvVideoPaused = false;
+			let observedPpvVideoPath = null;
 
-            if (infoMode === 'playing') {
-                if (status.status === 'playing') {
-                    // Top line: "Playing"
-                    nowPlayingNetwork.textContent = 'Playing';
-                    // Second line: network_name
-                    nowPlayingStatus.textContent = status.network_name || '';
-                    // Third line: title
-                    nowPlayingTitle.textContent = status.title || '';
-                    
-                    // Update channel display and current channel to match actual channel
-                    // BUT only if we're not currently inputting a channel number or showing volume
-                    if (status.channel_number && status.channel_number > 0) {
-                        currentChannel = String(status.channel_number).padStart(3, '0');
-                        if (!isInputtingChannel && !isShowingVolume) {
-                            display.textContent = idleDisplayText();
-                        }
-                    }
-                } else if (status.status === 'stopped') {
-                    nowPlayingNetwork.textContent = 'Stopped';
-                    nowPlayingStatus.textContent = '';
-                    nowPlayingTitle.textContent = '';
-                    if (!isInputtingChannel && !isShowingVolume) {
-                        display.textContent = 'STOPPED';
-                    }
-                } else if (status.status === 'idle') {
-                    // The player hands back from parental controls as 'idle' and
-                    // starts playing a moment later - a transition, not a fault.
-                    nowPlayingNetwork.textContent = 'Ready';
-                    nowPlayingStatus.textContent = status.network_name || '';
-                    nowPlayingTitle.textContent = '';
-                    if (!isInputtingChannel && !isShowingVolume) {
-                        display.textContent = idleDisplayText();
-                    }
-                } else {
-                    nowPlayingNetwork.textContent = status.status || 'Unknown';
-                    nowPlayingStatus.textContent = '';
-                    nowPlayingTitle.textContent = '';
-                    if (!isInputtingChannel && !isShowingVolume) {
-                        display.textContent = 'ERROR';
-                    }
-                }
-            }
-            // If in system info mode, don't update the display from player status
-        }
-        
-        function showVolumeDisplay(volumeText) {
-            console.log('showVolumeDisplay called with:', volumeText);
-            
-            // Clear any existing volume timeout
-            if (volumeDisplayTimeout) {
-                clearTimeout(volumeDisplayTimeout);
-            }
-            
-            // Set volume display mode
-            isShowingVolume = true;
-            display.textContent = volumeText;
-            console.log('Display set to:', display.textContent);
-            
-            // Clear volume display after 3 seconds
-            volumeDisplayTimeout = setTimeout(() => {
-                console.log('Volume display timeout - returning to normal');
-                isShowingVolume = false;
-                volumeDisplayTimeout = null;
-                // Return to normal display (will be updated by next status poll)
-                if (!isInputtingChannel) {
-                    display.textContent = idleDisplayText();
-                }
-            }, 3000);
-        }
-        
-        function toggleInfoMode() {
-            if (infoMode === 'playing') {
-                infoMode = 'system';
-                display.textContent = 'SYSTEM INFO';
-                console.log('Switched to system info mode');
-            } else {
-                infoMode = 'playing';
-                display.textContent = 'NOW PLAYING';
-                console.log('Switched to now playing mode');
-            }
-            
-            // Immediately poll for the new mode
-            pollPlayerStatus();
-        }
-        
-        function updateSystemInfo(info) {
-            // Prioritize: CPU temp, CPU load percent, memory used percent
-            console.log('System info received:', info);
-            
-            // Top line: CPU Temperature  
-            if (info.temperature_c !== undefined) {
-                nowPlayingNetwork.textContent = `CPU ${info.temperature_c}°C (${info.temperature_f}°F)`;
-            } else if (info.temperature_f !== undefined) {
-                nowPlayingNetwork.textContent = `CPU ${info.temperature_f}°F`;
-            } else if (info.temperature === "unavailable") {
-                // WSL/virtualized environment - show system type instead
-                const systemType = info.system?.platform || 'Unknown';
-                const arch = info.system?.architecture || '';
-                nowPlayingNetwork.textContent = `${systemType} ${arch}`.trim();
-            } else {
-                nowPlayingNetwork.textContent = 'CPU Temp N/A';
-            }
-            
-            // Second line: CPU Load
-            if (info.cpu && info.cpu.load_percent !== undefined) {
-                nowPlayingStatus.textContent = `CPU Load ${info.cpu.load_percent}%`;
-            } else if (info.cpu && info.cpu.load_1min !== undefined) {
-                nowPlayingStatus.textContent = `Load ${info.cpu.load_1min}`;
-            } else {
-                nowPlayingStatus.textContent = 'CPU Load N/A';
-            }
-            
-            // Third line: Memory Usage
-            if (info.memory && info.memory.used_percent !== undefined) {
-                nowPlayingTitle.textContent = `Memory ${info.memory.used_percent}% (${info.memory.used_gb}/${info.memory.total_gb}GB)`;
-            } else {
-                nowPlayingTitle.textContent = 'Memory N/A';
-            }
-        }
+			// Sample program data (could be fetched from API later)
+			const programData = {
+				'001': { title: 'Morning News', info: 'Local and world news updates' },
+				'002': { title: 'Classic Movies', info: 'The Maltese Falcon (1941)' },
+				'003': { title: 'Nature Documentary', info: 'Wildlife of the Amazon' },
+				'004': { title: 'Cooking Show', info: 'Italian Pasta Masterclass' },
+				'005': { title: 'Sitcom Reruns', info: 'Comedy Hour Marathon' },
+			};
 
-        async function pollPlayerStatus() {
-            try {
-                if (infoMode === 'playing') {
-                    const status = await window.fs42Api.get('player/status');
-                    console.log('Player status response:', status);
-                    updateNowPlayingFromStatus(status);
-                } else if (infoMode === 'system') {
-                    const info = await window.fs42Api.get('player/info');
-                    console.log('System info response:', info);
-                    updateSystemInfo(info);
-                }
-            } catch (error) {
-                console.error('Failed to get status/info:', error);
-                if (infoMode === 'playing') {
-                    nowPlayingNetwork.textContent = 'Unknown';
-                    nowPlayingStatus.textContent = '';
-                    nowPlayingTitle.textContent = '';
-                } else {
-                    nowPlayingNetwork.textContent = 'System';
-                    nowPlayingStatus.textContent = 'Error';
-                    nowPlayingTitle.textContent = 'Unable to get info';
-                }
-            }
-        }
+			function updateNowPlaying(channel) {
+				const program = programData[channel];
+				if (program) {
+					nowPlayingTitle.textContent = program.title;
+					nowPlayingInfo.textContent = program.info;
+				} else {
+					nowPlayingTitle.textContent = `Channel ${channel}`;
+					nowPlayingInfo.textContent = 'Program information unavailable';
+				}
+			}
 
-        function startStatusPolling() {
-            if (statusPollInterval) {
-                clearInterval(statusPollInterval);
-            }
-            statusPollInterval = setInterval(pollPlayerStatus, 1000);
-            // Get initial status immediately
-            pollPlayerStatus();
-        }
+			// What the display falls back to whenever nothing transient is showing.
+			function idleDisplayText() {
+				if (awaitingPin) {
+					return pinDigitsEntered > 0
+						? '•'.repeat(pinDigitsEntered)
+						: 'ENTER PIN';
+				}
+				if (muted) return 'MUTE';
+				return `CH ${currentChannel ?? '001'}`;
+			}
 
-        function stopStatusPolling() {
-            if (statusPollInterval) {
-                clearInterval(statusPollInterval);
-                statusPollInterval = null;
-            }
-        }
+			function muteStateFromResponse(response, fallback = muted) {
+				if (typeof response?.muted === 'boolean') return response.muted;
+				const statusText =
+					`${response?.volume || ''} ${response?.message || ''}`.toUpperCase();
+				if (statusText.includes('MUTED') || statusText.includes('MUTE ON'))
+					return true;
+				if (statusText.includes('MUTE OFF')) return false;
+				if (/\d+(?:\.\d+)?%/.test(statusText)) return false;
+				return fallback;
+			}
 
-        function togglePad() {
-            padMode = padMode === 'number' ? 'nav' : 'number';
-            numberPad.hidden = padMode !== 'number';
-            navPad.hidden = padMode !== 'nav';
-            display.textContent = padMode === 'nav' ? 'NAV PAD' : 'NUMBERS';
-        }
+			function updateNowPlayingFromStatus(status) {
+				awaitingPin = !!status.awaiting_pin;
+				pinDigitsEntered = status.pin_digits_entered || 0;
+				previousChannelAvailable = status.previous_channel_available === true;
+				if (status.status === 'playing' && status.channel_number > 0) {
+					currentChannel = String(status.channel_number).padStart(3, '0');
+				}
+				updatePreviousChannelButton();
 
-        // Web channels read keystrokes rather than commands, so the nav pad
-        // forwards the keys the guide and ppv.js listen for.
-        async function sendNavKey(keyName, label) {
-            try {
-                await window.fs42Api.post(`player/web/key/${keyName}`);
-                display.textContent = label;
-            } catch (error) {
-                console.error(`Nav key ${keyName} failed:`, error);
-                display.textContent = 'ERROR';
-            }
-        }
+				if (infoMode === 'playing') {
+					if (status.status === 'playing') {
+						// Top line: "Playing"
+						nowPlayingNetwork.textContent = 'Playing';
+						// Second line: network_name
+						nowPlayingStatus.textContent = status.network_name || '';
+						// Third line: title
+						nowPlayingTitle.textContent = status.title || '';
 
-        async function sendParentalDigit(digit) {
-            try {
-                await window.fs42Api.post(`player/parental/digit/${digit}`);
-                // Count it locally so the display reacts at once - the next poll
-                // replaces this with the count the player confirms.
-                pinDigitsEntered += 1;
-                display.textContent = idleDisplayText();
-                console.log('Parental PIN digit sent');
-            } catch (error) {
-                console.error('Parental digit failed:', error);
-                display.textContent = 'ERROR';
-            }
-        }
+						// Update channel display and current channel to match actual channel
+						// BUT only if we're not currently inputting a channel number or showing volume
+						if (status.channel_number && status.channel_number > 0) {
+							if (!isInputtingChannel && !isShowingVolume) {
+								display.textContent = idleDisplayText();
+							}
+						}
+					} else if (status.status === 'stopped') {
+						nowPlayingNetwork.textContent = 'Stopped';
+						nowPlayingStatus.textContent = '';
+						nowPlayingTitle.textContent = '';
+						if (!isInputtingChannel && !isShowingVolume) {
+							display.textContent = 'STOPPED';
+						}
+					} else if (status.status === 'idle') {
+						// The player hands back from parental controls as 'idle' and
+						// starts playing a moment later - a transition, not a fault.
+						nowPlayingNetwork.textContent = 'Ready';
+						nowPlayingStatus.textContent = status.network_name || '';
+						nowPlayingTitle.textContent = '';
+						if (!isInputtingChannel && !isShowingVolume) {
+							display.textContent = idleDisplayText();
+						}
+					} else {
+						nowPlayingNetwork.textContent = status.status || 'Unknown';
+						nowPlayingStatus.textContent = '';
+						nowPlayingTitle.textContent = '';
+						if (!isInputtingChannel && !isShowingVolume) {
+							display.textContent = 'ERROR';
+						}
+					}
+				}
+				if (muted && !isInputtingChannel && !isShowingVolume) {
+					display.textContent = 'MUTE';
+				}
+				// If in system info mode, don't update the display from player status
+			}
 
-        async function handleClear() {
-            if (awaitingPin) {
-                try {
-                    await window.fs42Api.post('player/parental/clear');
-                    pinDigitsEntered = 0;
-                    display.textContent = idleDisplayText();
-                    console.log('Parental PIN cleared');
-                } catch (error) {
-                    console.error('Parental clear failed:', error);
-                    display.textContent = 'ERROR';
-                }
-                return;
-            }
+			async function updateMuteState() {
+				try {
+					const volumeStatus = await window.fs42Api.get('player/volume/status');
+					muted = muteStateFromResponse(volumeStatus);
+				} catch (error) {
+					console.warn('Could not read mute state:', error);
+				}
+			}
 
-            // Not locked, so drop whatever channel number is half-entered.
-            if (channelInputTimeout) {
-                clearTimeout(channelInputTimeout);
-                channelInputTimeout = null;
-            }
-            channelInput = '';
-            isInputtingChannel = false;
-            display.textContent = idleDisplayText();
-        }
+			function showVolumeDisplay(volumeText) {
+				console.log('showVolumeDisplay called with:', volumeText);
 
-        function handleNumberInput(digit) {
-            // Set input mode
-            isInputtingChannel = true;
-            
-            // Clear any existing timeout
-            if (channelInputTimeout) {
-                clearTimeout(channelInputTimeout);
-                channelInputTimeout = null;
-            }
-            
-            // Add digit to input
-            channelInput += digit;
-            
-            // Display the accumulated input
-            display.textContent = channelInput;
-            
-            // If we have 3 digits, send immediately
-            if (channelInput.length >= 3) {
-                sendChannelChange();
-            } else {
-                // Set timeout for 1 second
-                channelInputTimeout = setTimeout(sendChannelChange, 1000);
-            }
-        }
-        
-        async function sendChannelChange() {
-            if (channelInputTimeout) {
-                clearTimeout(channelInputTimeout);
-                channelInputTimeout = null;
-            }
-            
-            if (channelInput) {
-                try {
-                    const channelNumber = parseInt(channelInput);
-                    console.log(`Sending channel change to ${channelNumber}`);
-                    await window.fs42Api.get(`player/channels/${channelNumber}`);
-                    console.log(`Changed to channel ${channelNumber}`);
-                    // The status polling will update the display with actual channel info
-                } catch (error) {
-                    console.error('Channel change failed:', error);
-                    display.textContent = 'ERROR';
-                    setTimeout(() => {
-                        isInputtingChannel = false;
-                        display.textContent = idleDisplayText();
-                    }, 2000);
-                    return;
-                }
-            }
-            
-            // Clear the input and exit input mode
-            channelInput = '';
-            isInputtingChannel = false;
-        }
+				// Clear any existing volume timeout
+				if (volumeDisplayTimeout) {
+					clearTimeout(volumeDisplayTimeout);
+				}
 
-        // Button press handler
-        document.querySelectorAll('.remote-btn').forEach(btn => {
-            btn.addEventListener('click', function() {
-                const key = this.getAttribute('data-key');
-                handleRemoteCommand(key);
-                
-                // Visual feedback
-                this.style.transform = 'translateY(2px)';
-                setTimeout(() => {
-                    this.style.transform = '';
-                }, 100);
-            });
-        });
+				// Set volume display mode
+				isShowingVolume = true;
+				display.textContent = volumeText;
+				console.log('Display set to:', display.textContent);
 
-        async function handleRemoteCommand(key) {
-            switch(key) {
-                case 'power':
-                    try {
-                        await window.fs42Api.get('player/commands/stop');
-                        display.textContent = 'STOPPING';
-                        console.log('Player stop command sent');
-                    } catch (error) {
-                        console.error('Power/stop command failed:', error);
-                        display.textContent = 'ERROR';
-                    }
-                    break;
-                case '0':
-                case '1':
-                case '2':
-                case '3':
-                case '4':
-                case '5':
-                case '6':
-                case '7':
-                case '8':
-                case '9':
-                    if (awaitingPin) {
-                        await sendParentalDigit(key);
-                    } else {
-                        handleNumberInput(key);
-                    }
-                    break;
-                case 'clear':
-                    await handleClear();
-                    break;
-                case 'pad_toggle':
-                    togglePad();
-                    break;
-                case 'nav_up':
-                    await sendNavKey('PageUp', 'UP');
-                    break;
-                case 'nav_down':
-                    await sendNavKey('PageDown', 'DOWN');
-                    break;
-                case 'nav_left':
-                    await sendNavKey('NavLeft', 'LEFT');
-                    break;
-                case 'nav_right':
-                    await sendNavKey('NavRight', 'RIGHT');
-                    break;
-                case 'nav_enter':
-                    await sendNavKey('Enter', 'SELECT');
-                    break;
-                case 'ch_up':
-                    display.textContent = 'CHANNEL UP';
-                    try {
-                        await window.fs42Api.get('player/channels/up');
-                        console.log('Channel up command sent');
-                        // The status polling will update the display with actual channel
-                    } catch (error) {
-                        console.error('Channel up failed:', error);
-                        display.textContent = 'ERROR';
-                        // Return to previous display after 2 seconds
-                        setTimeout(() => {
-                            display.textContent = idleDisplayText();
-                        }, 2000);
-                    }
-                    break;
-                case 'ch_down':
-                    display.textContent = 'CHANNEL DOWN';
-                    try {
-                        await window.fs42Api.get('player/channels/down');
-                        console.log('Channel down command sent');
-                        // The status polling will update the display with actual channel
-                    } catch (error) {
-                        console.error('Channel down failed:', error);
-                        display.textContent = 'ERROR';
-                        // Return to previous display after 2 seconds
-                        setTimeout(() => {
-                            display.textContent = idleDisplayText();
-                        }, 2000);
-                    }
-                    break;
-                case 'vol_up':
-                    try {
-                        const response = await window.fs42Api.get('player/volume/up');
-                        showVolumeDisplay(response.volume || 'VOL +');
-                        console.log('Volume up command sent:', response);
-                    } catch (error) {
-                        console.error('Volume up failed:', error);
-                        showVolumeDisplay('ERROR');
-                    }
-                    break;
-                case 'vol_down':
-                    try {
-                        const response = await window.fs42Api.get('player/volume/down');
-                        showVolumeDisplay(response.volume || 'VOL -');
-                        console.log('Volume down command sent:', response);
-                    } catch (error) {
-                        console.error('Volume down failed:', error);
-                        showVolumeDisplay('ERROR');
-                    }
-                    break;
-                case 'mute':
-                    try {
-                        const response = await window.fs42Api.get('player/volume/mute');
-                        showVolumeDisplay('MUTE');
-                        console.log('Mute toggle command sent:', response);
-                    } catch (error) {
-                        console.error('Mute failed:', error);
-                        showVolumeDisplay('ERROR');
-                    }
-                    break;
-                case 'guide':
-                    try {
-                        await window.fs42Api.post('player/channels/guide');
-                        display.textContent = 'GUIDE';
-                        console.log('Guide command sent');
-                    } catch (error) {
-                        console.error('Guide command failed:', error);
-                        display.textContent = 'ERROR';
-                    }
-                    break;
-                case 'exit':
-                    display.textContent = 'EXIT';
-                    window.location.href = '/';
-                    break;
-                case 'info':
-                    toggleInfoMode();
-                    break;
-                case 'subtitles':
-                    try {
-                        // Queue a non-interrupting MPV command; station_player.py
-                        // cycles the selected subtitle track and displays its label.
-                        await window.fs42Api.post('player/mpv/cycle-subtitles');
-                        display.textContent = 'SUBTITLES';
-                        console.log('Cycle subtitles command sent');
-                    } catch (error) {
-                        console.error('Cycle subtitles failed:', error);
-                        display.textContent = 'ERROR';
-                    }
-                    break;
-                case 'audio':
-                    try {
-                        // Same path as subtitles, but cycling the active audio track.
-                        await window.fs42Api.post('player/mpv/cycle-audio');
-                        display.textContent = 'AUDIO';
-                        console.log('Cycle audio command sent');
-                    } catch (error) {
-                        console.error('Cycle audio failed:', error);
-                        display.textContent = 'ERROR';
-                    }
-                    break;
-                default:
-                    display.textContent = key.toUpperCase();
-            }
+				// Clear volume display after 3 seconds
+				volumeDisplayTimeout = setTimeout(() => {
+					console.log('Volume display timeout - returning to normal');
+					isShowingVolume = false;
+					volumeDisplayTimeout = null;
+					// Return to normal display (will be updated by next status poll)
+					if (!isInputtingChannel) {
+						display.textContent = idleDisplayText();
+					}
+				}, 3000);
+			}
 
-            // Reset display after 2 seconds for non-persistent states
-            if (!['power', 'mute'].includes(key)) {
-                setTimeout(() => {
-                    if (display.textContent !== 'OFF') {
-                        display.textContent = muted ? 'MUTED' : idleDisplayText();
-                    }
-                }, 2000);
-            }
-        }
+			function toggleInfoMode() {
+				if (infoMode === 'playing') {
+					infoMode = 'system';
+					display.textContent = 'SYSTEM INFO';
+					console.log('Switched to system info mode');
+				} else {
+					infoMode = 'playing';
+					display.textContent = 'NOW PLAYING';
+					console.log('Switched to now playing mode');
+				}
 
-        // Initialize display and start polling
-        display.textContent = idleDisplayText();
-        // Don't show sample data, let the polling populate it
-        nowPlayingNetwork.textContent = 'Loading...';
-        nowPlayingStatus.textContent = '';
-        nowPlayingTitle.textContent = '';
-        startStatusPolling();
+				// Immediately poll for the new mode
+				pollPlayerStatus();
+			}
 
-        // Clean up polling when page is unloaded
-        window.addEventListener('beforeunload', stopStatusPolling);
-    </script>
-</body>
+			function updateSystemInfo(info) {
+				// Prioritize: CPU temp, CPU load percent, memory used percent
+				console.log('System info received:', info);
 
+				// Top line: CPU Temperature
+				if (info.temperature_c !== undefined) {
+					nowPlayingNetwork.textContent = `CPU ${info.temperature_c}°C (${info.temperature_f}°F)`;
+				} else if (info.temperature_f !== undefined) {
+					nowPlayingNetwork.textContent = `CPU ${info.temperature_f}°F`;
+				} else if (info.temperature === 'unavailable') {
+					// WSL/virtualized environment - show system type instead
+					const systemType = info.system?.platform || 'Unknown';
+					const arch = info.system?.architecture || '';
+					nowPlayingNetwork.textContent = `${systemType} ${arch}`.trim();
+				} else {
+					nowPlayingNetwork.textContent = 'CPU Temp N/A';
+				}
+
+				// Second line: CPU Load
+				if (info.cpu && info.cpu.load_percent !== undefined) {
+					nowPlayingStatus.textContent = `CPU Load ${info.cpu.load_percent}%`;
+				} else if (info.cpu && info.cpu.load_1min !== undefined) {
+					nowPlayingStatus.textContent = `Load ${info.cpu.load_1min}`;
+				} else {
+					nowPlayingStatus.textContent = 'CPU Load N/A';
+				}
+
+				// Third line: Memory Usage
+				if (info.memory && info.memory.used_percent !== undefined) {
+					nowPlayingTitle.textContent = `Memory ${info.memory.used_percent}% (${info.memory.used_gb}/${info.memory.total_gb}GB)`;
+				} else {
+					nowPlayingTitle.textContent = 'Memory N/A';
+				}
+			}
+
+			async function pollPlayerStatus() {
+				try {
+					await updateMuteState();
+					const status = await window.fs42Api.get('player/status');
+					updateNowPlayingFromStatus(status);
+					if (infoMode === 'playing') {
+						console.log('Player status response:', status);
+						await updatePlaybackControlVisibility(status);
+						updatePlaybackToggle(status);
+						updatePlaybackTimeline(status);
+					} else if (infoMode === 'system') {
+						setPlaybackControlsEnabled(false);
+						const info = await window.fs42Api.get('player/info');
+						console.log('System info response:', info);
+						updateSystemInfo(info);
+					}
+					if (muted && !isInputtingChannel && !isShowingVolume) {
+						display.textContent = 'MUTE';
+					}
+				} catch (error) {
+					console.error('Failed to get status/info:', error);
+					if (infoMode === 'playing') {
+						nowPlayingNetwork.textContent = 'Unknown';
+						nowPlayingStatus.textContent = '';
+						nowPlayingTitle.textContent = '';
+					} else {
+						nowPlayingNetwork.textContent = 'System';
+						nowPlayingStatus.textContent = 'Error';
+						nowPlayingTitle.textContent = 'Unable to get info';
+					}
+				}
+			}
+
+			function startStatusPolling() {
+				if (statusPollInterval) {
+					clearInterval(statusPollInterval);
+				}
+				statusPollInterval = setInterval(pollPlayerStatus, 1000);
+				// Get initial status immediately
+				pollPlayerStatus();
+			}
+
+			function stopStatusPolling() {
+				if (statusPollInterval) {
+					clearInterval(statusPollInterval);
+					statusPollInterval = null;
+				}
+			}
+
+			function togglePad() {
+				padMode = padMode === 'number' ? 'nav' : 'number';
+				numberPad.hidden = padMode !== 'number';
+				navPad.hidden = padMode !== 'nav';
+				display.textContent = padMode === 'nav' ? 'NAV PAD' : 'NUMBERS';
+			}
+
+			// Web channels read keystrokes rather than commands, so the nav pad
+			// forwards the keys the guide and ppv.js listen for.
+			async function sendNavKey(keyName, label) {
+				try {
+					await window.fs42Api.post(`player/web/key/${keyName}`);
+					display.textContent = label;
+				} catch (error) {
+					console.error(`Nav key ${keyName} failed:`, error);
+					display.textContent = 'ERROR';
+				}
+			}
+
+			function setPlaybackControlsEnabled(enabled) {
+				playbackControls.querySelectorAll('button').forEach((button) => {
+					button.disabled = !enabled;
+				});
+			}
+
+			async function updatePlaybackControlVisibility(status) {
+				const channelNumber = Number(status.channel_number);
+				if (status.status !== 'playing' || !Number.isInteger(channelNumber)) {
+					setPlaybackControlsEnabled(false);
+					return;
+				}
+
+				if (!stationPpvCache.has(channelNumber)) {
+					setPlaybackControlsEnabled(false);
+					try {
+						const response = await window.fs42Api.get('stations');
+						const stationEntry = (response.stations || []).find((entry) => {
+							const station = entry.station_conf || entry;
+							return Number(station.channel_number) === channelNumber;
+						});
+						const station = stationEntry
+							? stationEntry.station_conf || stationEntry
+							: null;
+						const webPath = station?.web_url
+							? new URL(
+									station.web_url,
+									window.location.origin,
+								).pathname.replace(/\/$/, '')
+							: '';
+						const isPpv =
+							station?.network_type === 'web' &&
+							(!!station.content_dir || !!station.media_browser) &&
+							(webPath.endsWith('/static/ppv/ppv.html') ||
+								webPath.endsWith('/static/ppv/ppv_list.html') ||
+								webPath.endsWith('/static/media_browser/myflix.html'));
+						stationPpvCache.set(channelNumber, isPpv);
+					} catch (error) {
+						console.error('Could not identify PPV channel:', error);
+						stationPpvCache.set(channelNumber, false);
+					}
+				}
+
+				setPlaybackControlsEnabled(stationPpvCache.get(channelNumber) === true);
+			}
+
+			function updatePlaybackToggle(status) {
+				const isPpv =
+					stationPpvCache.get(Number(status.channel_number)) === true;
+				const filePath = status.file_path || '';
+				const isVideo =
+					isPpv &&
+					status.status === 'playing' &&
+					/\.(mp4|avi|mkv|mov|wmv|flv|webm|m4v)$/i.test(filePath);
+
+				if (!isVideo) {
+					ppvVideoPlaying = false;
+					ppvVideoPaused = false;
+					observedPpvVideoPath = null;
+				} else {
+					if (!ppvVideoPlaying || observedPpvVideoPath !== filePath) {
+						ppvVideoPaused = false;
+						observedPpvVideoPath = filePath;
+					}
+					ppvVideoPlaying = true;
+				}
+			}
+
+			function formatPlaybackTime(seconds) {
+				const total = Math.max(0, Math.floor(Number(seconds) || 0));
+				const hours = Math.floor(total / 3600);
+				const minutes = Math.floor((total % 3600) / 60);
+				const remainder = total % 60;
+				return hours > 0
+					? hours +
+							':' +
+							String(minutes).padStart(2, '0') +
+							':' +
+							String(remainder).padStart(2, '0')
+					: minutes + ':' + String(remainder).padStart(2, '0');
+			}
+
+			function updatePlaybackTimeline(status) {
+				const timeline = document.getElementById('playback-timeline');
+				const filePath = status.file_path || '';
+				const duration = Number(status.playback_duration);
+				const position = Number(status.playback_position);
+				const isVideo =
+					status.status === 'playing' &&
+					/\.(mp4|avi|mkv|mov|wmv|flv|webm|m4v)$/i.test(filePath);
+
+				if (!isVideo || !Number.isFinite(duration) || duration <= 0) {
+					timeline.hidden = true;
+					return;
+				}
+
+				const current = Math.min(
+					duration,
+					Math.max(0, Number.isFinite(position) ? position : 0),
+				);
+				const slider = document.getElementById('playback-timeline-slider');
+				slider.max = String(duration);
+				slider.value = String(current);
+				const progress = (current / duration) * 100;
+				slider.style.setProperty('--progress', progress + '%');
+				document.getElementById('timeline-start').textContent =
+					formatPlaybackTime(0);
+				document.getElementById('timeline-current').textContent =
+					formatPlaybackTime(current);
+				document.getElementById('timeline-end').textContent =
+					formatPlaybackTime(duration);
+				timeline.hidden = false;
+			}
+
+			async function sendPpvPlaybackControl(action, label) {
+				const channelNumber = Number(currentChannel);
+				if (
+					!Number.isInteger(channelNumber) ||
+					stationPpvCache.get(channelNumber) !== true
+				) {
+					setPlaybackControlsEnabled(false);
+					return;
+				}
+
+				try {
+					const response = await window.fs42Api.post(
+						`ppv/${channelNumber}/control/${action}`,
+					);
+					if (action === 'pause') {
+						ppvVideoPlaying = true;
+						ppvVideoPaused = true;
+					} else if (action === 'play') {
+						ppvVideoPlaying = true;
+						ppvVideoPaused = false;
+						if (response.mode === 'list') observedPpvVideoPath = null;
+					}
+					display.textContent = label;
+				} catch (error) {
+					console.error(`PPV ${action} failed:`, error);
+					display.textContent = 'ERROR';
+				}
+			}
+
+			async function startOrRestartServices() {
+				const buttons = document.querySelectorAll(
+					'[data-key="services_restart"]',
+				);
+				buttons.forEach((button) => {
+					button.disabled = true;
+				});
+				showRestartModal('Sending restart request…');
+				try {
+					const result = await window.fs42Api.post('manage/restart', {});
+					display.textContent =
+						result.status === 'starting'
+							? 'STARTING SERVICES'
+							: 'RESTARTING SERVICES';
+					showRestartModal('Waiting for the Web UI to return…');
+					waitForServerAndReload(result.server_started_at);
+				} catch (error) {
+					console.error('Service start/restart failed:', error);
+					display.textContent =
+						error.detail || error.message || 'SERVICE ERROR';
+					hideRestartModal();
+					buttons.forEach((button) => {
+						button.disabled = false;
+					});
+				}
+			}
+
+			function showRestartModal(message) {
+				document.getElementById('restart-modal-message').textContent = message;
+				const overlay = document.getElementById('restart-overlay');
+				overlay.classList.add('is-visible');
+				overlay.setAttribute('aria-hidden', 'false');
+			}
+
+			function hideRestartModal() {
+				const overlay = document.getElementById('restart-overlay');
+				overlay.classList.remove('is-visible');
+				overlay.setAttribute('aria-hidden', 'true');
+			}
+
+			function waitForServerAndReload(previousStartedAt) {
+				const deadline = Date.now() + 180000;
+				const checkServer = async () => {
+					if (Date.now() >= deadline) {
+						hideRestartModal();
+						display.textContent = 'RESTART NOT CONFIRMED';
+						document
+							.querySelectorAll('[data-key="services_restart"]')
+							.forEach((button) => {
+								button.disabled = false;
+							});
+						return;
+					}
+					try {
+						const status = await window.fs42Api.get('manage/status');
+						if (Number(status.started_at) > Number(previousStartedAt)) {
+							const reloadUrl = new URL('/remote', window.location.origin);
+							reloadUrl.searchParams.set('restart', Date.now().toString());
+							const response = await fetch(reloadUrl, { cache: 'no-store' });
+							if (
+								response.ok &&
+								(await response.text()).includes('id="remote-display"')
+							) {
+								window.location.replace(reloadUrl.toString());
+								return;
+							}
+						}
+					} catch {
+						// The API is expected to be unavailable during its restart.
+					}
+					setTimeout(checkServer, 2000);
+				};
+				setTimeout(checkServer, 8000);
+			}
+
+			async function shutdownSystem() {
+				const button = document.querySelector('[data-key="services_shutdown"]');
+				button.disabled = true;
+				display.textContent = 'SHUTTING DOWN';
+				try {
+					await window.fs42Api.post('manage/shutdown', {});
+					display.textContent = 'SHUTTING DOWN';
+				} catch (error) {
+					console.error('System shutdown failed:', error);
+					display.textContent = error.message || 'SHUTDOWN ERROR';
+					button.disabled = false;
+				}
+			}
+
+			async function sendParentalDigit(digit) {
+				try {
+					await window.fs42Api.post(`player/parental/digit/${digit}`);
+					// Count it locally so the display reacts at once - the next poll
+					// replaces this with the count the player confirms.
+					pinDigitsEntered += 1;
+					display.textContent = idleDisplayText();
+					console.log('Parental PIN digit sent');
+				} catch (error) {
+					console.error('Parental digit failed:', error);
+					display.textContent = 'ERROR';
+				}
+			}
+
+			async function handleClear() {
+				if (awaitingPin) {
+					try {
+						await window.fs42Api.post('player/parental/clear');
+						pinDigitsEntered = 0;
+						display.textContent = idleDisplayText();
+						console.log('Parental PIN cleared');
+					} catch (error) {
+						console.error('Parental clear failed:', error);
+						display.textContent = 'ERROR';
+					}
+					return;
+				}
+
+				// Not locked, so drop whatever channel number is half-entered.
+				if (channelInputTimeout) {
+					clearTimeout(channelInputTimeout);
+					channelInputTimeout = null;
+				}
+				channelInput = '';
+				isInputtingChannel = false;
+				display.textContent = idleDisplayText();
+			}
+
+			function handleNumberInput(digit) {
+				// Set input mode
+				isInputtingChannel = true;
+
+				// Clear any existing timeout
+				if (channelInputTimeout) {
+					clearTimeout(channelInputTimeout);
+					channelInputTimeout = null;
+				}
+
+				// Add digit to input
+				channelInput += digit;
+
+				// Display the accumulated input
+				display.textContent = channelInput;
+
+				// If we have 3 digits, send immediately
+				if (channelInput.length >= 3) {
+					sendChannelChange();
+				} else {
+					// Set timeout for 1 second
+					channelInputTimeout = setTimeout(sendChannelChange, 1000);
+				}
+			}
+
+			async function sendChannelChange() {
+				if (channelInputTimeout) {
+					clearTimeout(channelInputTimeout);
+					channelInputTimeout = null;
+				}
+
+				if (channelInput) {
+					try {
+						const channelNumber = parseInt(channelInput);
+						console.log(`Sending channel change to ${channelNumber}`);
+						await window.fs42Api.get(`player/channels/${channelNumber}`);
+						console.log(`Changed to channel ${channelNumber}`);
+						// The status polling will update the display with actual channel info
+					} catch (error) {
+						console.error('Channel change failed:', error);
+						display.textContent = 'ERROR';
+						setTimeout(() => {
+							isInputtingChannel = false;
+							display.textContent = idleDisplayText();
+						}, 2000);
+						return;
+					}
+				}
+
+				// Clear the input and exit input mode
+				channelInput = '';
+				isInputtingChannel = false;
+			}
+
+			function updatePreviousChannelButton() {
+				previousChannelButton.disabled =
+					!previousChannelAvailable || awaitingPin || tuningPreviousChannel;
+			}
+
+			async function tunePreviousChannel() {
+				if (previousChannelButton.disabled) return;
+				tuningPreviousChannel = true;
+				updatePreviousChannelButton();
+				display.textContent = 'PREV CH';
+				try {
+					await window.fs42Api.post('player/channels/previous');
+				} catch (error) {
+					console.error('Previous channel command failed:', error);
+					display.textContent = 'ERROR';
+				} finally {
+					tuningPreviousChannel = false;
+					updatePreviousChannelButton();
+				}
+			}
+
+			const stationPicker = document.getElementById('station-picker');
+			const stationPickerStatus = document.getElementById(
+				'station-picker-status',
+			);
+			const stationPickerList = document.getElementById('station-picker-list');
+			const stationPickerGrid = stationPickerList.querySelector('.station-picker-grid');
+
+			async function openStationPicker() {
+				if (stationPicker.open || stationPickerList.disabled) return;
+				stationPickerGrid.replaceChildren();
+				stationPickerList.disabled = true;
+				stationPickerStatus.textContent = 'Loading stations…';
+				stationPicker.showModal();
+				try {
+					const { channels } = await window.fs42Api.get('summary/channels');
+					const stations = channels
+						.filter(
+							(station) =>
+								Number.isInteger(station.channel_number) &&
+								station.channel_number >= 0,
+						)
+						.sort((a, b) => a.channel_number - b.channel_number);
+					stationPickerStatus.textContent = stations.length
+						? ''
+						: 'No configured channels.';
+					for (const station of stations) {
+						const button = document.createElement('button');
+						const channel = String(station.channel_number).padStart(3, '0');
+						button.type = 'button';
+						button.className = 'remote-btn function-btn';
+						const number = document.createElement('span');
+						number.className = 'station-picker-channel';
+						number.textContent = channel;
+						number.dataset.unlit = '~'.repeat(channel.length);
+						const name = document.createElement('span');
+						name.className = 'station-picker-title';
+						name.textContent =
+							station.network_long_name || station.network_name;
+						const row = document.createElement('span');
+						row.className = 'station-picker-row';
+						row.append(number, name);
+						button.append(row);
+						if (channel === currentChannel)
+							button.setAttribute('aria-current', 'true');
+						button.addEventListener('click', () =>
+							tuneFromStationPicker(station.channel_number),
+						);
+						stationPickerGrid.append(button);
+					}
+				} catch (error) {
+					stationPickerStatus.textContent =
+						error.detail || 'Could not load stations.';
+				} finally {
+					stationPickerList.disabled = false;
+				}
+			}
+
+			async function tuneFromStationPicker(channel) {
+				if (stationPickerList.disabled) return;
+				stationPickerList.disabled = true;
+				stationPickerStatus.textContent = 'Changing channel…';
+				clearTimeout(channelInputTimeout);
+				channelInputTimeout = null;
+				channelInput = '';
+				isInputtingChannel = false;
+				try {
+					await window.fs42Api.get(`player/channels/${channel}`);
+					display.textContent = `CH ${String(channel).padStart(3, '0')}`;
+					stationPicker.close();
+				} catch (error) {
+					stationPickerStatus.textContent =
+						error.detail || 'Could not change channel.';
+				} finally {
+					stationPickerList.disabled = false;
+				}
+			}
+
+			const mediaTrackPicker = document.getElementById('media-track-picker');
+			const mediaTrackPickerStatus = document.getElementById(
+				'media-track-picker-status',
+			);
+			const mediaTrackPickerList = document.getElementById(
+				'media-track-picker-list',
+			);
+			const mediaTrackPickerTitle = document.getElementById(
+				'media-track-picker-title',
+			);
+			const subtitleStyleOptions = document.getElementById(
+				'subtitle-style-options',
+			);
+			const subtitlePositionButtons = subtitleStyleOptions.querySelectorAll(
+				'[data-subtitle-position]',
+			);
+			const subtitleBackground = document.getElementById('subtitle-background');
+			const subtitleStyleStatus = document.getElementById(
+				'subtitle-style-status',
+			);
+			const subtitleStyleEndpoint = 'player/mpv/subtitle-style';
+			let subtitleStyle;
+			let savingSubtitleStyle = false;
+
+			function showSubtitleStyle(settings) {
+				subtitleStyle = settings;
+				for (const button of subtitlePositionButtons) {
+					button.setAttribute(
+						'aria-pressed',
+						String(
+							Number(button.dataset.subtitlePosition) === settings.position,
+						),
+					);
+				}
+				subtitleBackground.value = settings.background;
+			}
+
+			async function saveSubtitleStyle(setting, value) {
+				if (subtitleStyleOptions.disabled || subtitleStyle[setting] === value)
+					return;
+				savingSubtitleStyle = true;
+				subtitleStyleOptions.disabled = true;
+				subtitleStyleStatus.textContent = 'Applying…';
+				subtitleStyleStatus.hidden = false;
+				try {
+					await window.fs42Api.post(
+						`${subtitleStyleEndpoint}/${setting}/${value}`,
+					);
+					for (let attempt = 0; attempt < 8; attempt++) {
+						await new Promise((resolve) => setTimeout(resolve, 300));
+						const settings = await window.fs42Api.get(subtitleStyleEndpoint);
+						if (settings[setting] === value) {
+							showSubtitleStyle(settings);
+							subtitleStyleStatus.hidden = true;
+							return;
+						}
+					}
+					throw new Error('Could not confirm the subtitle setting.');
+				} catch (error) {
+					showSubtitleStyle(subtitleStyle);
+					subtitleStyleStatus.textContent = error.detail || error.message;
+				} finally {
+					savingSubtitleStyle = false;
+					subtitleStyleOptions.disabled = false;
+				}
+			}
+
+			for (const button of subtitlePositionButtons) {
+				button.addEventListener('click', () =>
+					saveSubtitleStyle(
+						'position',
+						Number(button.dataset.subtitlePosition),
+					),
+				);
+			}
+			subtitleBackground.addEventListener('change', () =>
+				saveSubtitleStyle('background', subtitleBackground.value),
+			);
+
+			async function openMediaTrackPicker(isAudio) {
+				const endpoint = isAudio
+					? 'player/mpv/audio-tracks'
+					: 'player/mpv/subtitles';
+				const trackLabel = isAudio ? 'audio tracks' : 'subtitles';
+				if (
+					mediaTrackPicker.open ||
+					mediaTrackPickerList.disabled ||
+					savingSubtitleStyle
+				)
+					return;
+				mediaTrackPickerTitle.textContent = isAudio
+					? 'Audio tracks'
+					: 'Subtitles';
+				subtitleStyleOptions.hidden = isAudio;
+				subtitleStyleOptions.disabled = true;
+				subtitleStyleStatus.hidden = true;
+				mediaTrackPickerList.replaceChildren();
+				mediaTrackPickerList.disabled = true;
+				mediaTrackPickerStatus.textContent = `Loading ${trackLabel}…`;
+				mediaTrackPicker.showModal();
+				try {
+					const { entry_id, tracks, selected_id } =
+						await window.fs42Api.get(endpoint);
+					mediaTrackPickerStatus.textContent = tracks.length
+						? ''
+						: `No ${trackLabel} available.`;
+					if (!tracks.length) return;
+					const options = isAudio
+						? tracks
+						: [{ id: null, title: 'Off' }, ...tracks];
+					for (const track of options) {
+						const button = document.createElement('button');
+						button.type = 'button';
+						button.className = 'remote-btn function-btn';
+						button.textContent =
+							[track.language, track.title].filter(Boolean).join(' · ') ||
+							`Track ${track.id}`;
+						if (track.id === selected_id)
+							button.setAttribute('aria-current', 'true');
+						button.addEventListener('click', () =>
+							selectMediaTrack(endpoint, entry_id, track.id),
+						);
+						mediaTrackPickerList.append(button);
+					}
+					if (!isAudio) {
+						try {
+							showSubtitleStyle(
+								await window.fs42Api.get(subtitleStyleEndpoint),
+							);
+							subtitleStyleOptions.disabled = false;
+						} catch (error) {
+							subtitleStyleStatus.textContent =
+								'Could not load subtitle settings.';
+							subtitleStyleStatus.hidden = false;
+						}
+					}
+				} catch (error) {
+					mediaTrackPickerStatus.textContent = `Could not load ${trackLabel}.`;
+				} finally {
+					mediaTrackPickerList.disabled = false;
+				}
+			}
+
+			async function selectMediaTrack(endpoint, entryId, trackId) {
+				if (mediaTrackPickerList.disabled) return;
+				mediaTrackPickerList.disabled = true;
+				mediaTrackPickerStatus.textContent = 'Applying selection…';
+				try {
+					const query = trackId === null ? '' : `?track_id=${trackId}`;
+					await window.fs42Api.post(`${endpoint}/${entryId}${query}`);
+					for (
+						let attempt = 0;
+						attempt < 8 && mediaTrackPicker.open;
+						attempt++
+					) {
+						await new Promise((resolve) => setTimeout(resolve, 300));
+						if (!mediaTrackPicker.open) return;
+						const { entry_id, selected_id } =
+							await window.fs42Api.get(endpoint);
+						if (entry_id !== entryId)
+							throw new Error('Playback changed. Reopen the track picker.');
+						if (selected_id === trackId) {
+							mediaTrackPicker.close();
+							return;
+						}
+					}
+					mediaTrackPickerStatus.textContent =
+						'Could not confirm the track selection.';
+				} catch (error) {
+					mediaTrackPickerStatus.textContent = error.detail || error.message;
+				} finally {
+					mediaTrackPickerList.disabled = false;
+				}
+			}
+
+			// Button press handler
+			document.querySelectorAll('.remote-btn').forEach((btn) => {
+				btn.addEventListener('click', function () {
+					const key = this.getAttribute('data-key');
+					handleRemoteCommand(key);
+
+					// Visual feedback
+					this.style.transform = 'translateY(2px)';
+					setTimeout(() => {
+						this.style.transform = '';
+					}, 100);
+				});
+			});
+
+			async function handleRemoteCommand(key) {
+				switch (key) {
+					case 'stations':
+						await openStationPicker();
+						return;
+					case 'services_shutdown':
+						await shutdownSystem();
+						break;
+					case 'services_restart':
+						await startOrRestartServices();
+						break;
+					case '0':
+					case '1':
+					case '2':
+					case '3':
+					case '4':
+					case '5':
+					case '6':
+					case '7':
+					case '8':
+					case '9':
+						if (awaitingPin) {
+							await sendParentalDigit(key);
+						} else {
+							handleNumberInput(key);
+						}
+						break;
+					case 'clear':
+						await handleClear();
+						break;
+					case 'pad_toggle':
+						togglePad();
+						break;
+					case 'nav_up':
+						await sendNavKey('PageUp', 'UP');
+						break;
+					case 'nav_down':
+						await sendNavKey('PageDown', 'DOWN');
+						break;
+					case 'nav_left':
+						await sendNavKey('NavLeft', 'LEFT');
+						break;
+					case 'nav_right':
+						await sendNavKey('NavRight', 'RIGHT');
+						break;
+					case 'nav_back':
+						await sendNavKey('Escape', 'BACK');
+						break;
+					case 'nav_enter':
+						await sendNavKey('Enter', 'SELECT');
+						break;
+					case 'type_keyboard':
+						remoteTypingInput.focus({ preventScroll: true });
+						break;
+					case 'playback_prev':
+						await sendPpvPlaybackControl('rewind', 'REWIND');
+						break;
+					case 'playback_toggle':
+						await sendPpvPlaybackControl(
+							ppvVideoPlaying && !ppvVideoPaused ? 'pause' : 'play',
+							ppvVideoPlaying && !ppvVideoPaused ? 'PAUSE' : 'PLAY',
+						);
+						break;
+					case 'playback_stop':
+						await sendPpvPlaybackControl('stop', '⏹');
+						break;
+					case 'playback_next':
+						await sendPpvPlaybackControl('fastForward', 'FAST FORWARD');
+						break;
+					case 'ch_up':
+						display.textContent = 'CHANNEL UP';
+						try {
+							await window.fs42Api.get('player/channels/up');
+							console.log('Channel up command sent');
+							// The status polling will update the display with actual channel
+						} catch (error) {
+							console.error('Channel up failed:', error);
+							display.textContent = 'ERROR';
+							// Return to previous display after 2 seconds
+							setTimeout(() => {
+								display.textContent = idleDisplayText();
+							}, 2000);
+						}
+						break;
+					case 'ch_down':
+						display.textContent = 'CHANNEL DOWN';
+						try {
+							await window.fs42Api.get('player/channels/down');
+							console.log('Channel down command sent');
+							// The status polling will update the display with actual channel
+						} catch (error) {
+							console.error('Channel down failed:', error);
+							display.textContent = 'ERROR';
+							// Return to previous display after 2 seconds
+							setTimeout(() => {
+								display.textContent = idleDisplayText();
+							}, 2000);
+						}
+						break;
+					case 'ch_prev':
+						await tunePreviousChannel();
+						break;
+					case 'vol_up':
+						try {
+							const response = await window.fs42Api.get('player/volume/up');
+							muted = muteStateFromResponse(response);
+							showVolumeDisplay(response.volume || 'VOL +');
+							console.log('Volume up command sent:', response);
+						} catch (error) {
+							console.error('Volume up failed:', error);
+							showVolumeDisplay('ERROR');
+						}
+						break;
+					case 'vol_down':
+						try {
+							const response = await window.fs42Api.get('player/volume/down');
+							muted = muteStateFromResponse(response);
+							showVolumeDisplay(response.volume || 'VOL -');
+							console.log('Volume down command sent:', response);
+						} catch (error) {
+							console.error('Volume down failed:', error);
+							showVolumeDisplay('ERROR');
+						}
+						break;
+					case 'mute':
+						const previousMuteState = muted;
+						display.textContent = 'MUTE';
+						try {
+							const response = await window.fs42Api.get('player/volume/mute');
+							muted = muteStateFromResponse(response, !previousMuteState);
+							showVolumeDisplay(muted ? 'MUTE' : response.volume || 'MUTE OFF');
+							console.log('Mute toggle command sent:', response);
+						} catch (error) {
+							console.error('Mute failed:', error);
+							showVolumeDisplay('ERROR');
+						}
+						break;
+					case 'guide':
+						try {
+							await window.fs42Api.post('player/channels/guide');
+							display.textContent = 'GUIDE';
+							console.log('Guide command sent');
+						} catch (error) {
+							console.error('Guide command failed:', error);
+							display.textContent = 'ERROR';
+						}
+						break;
+					case 'exit':
+						display.textContent = 'EXIT';
+						window.location.href = '/';
+						break;
+					case 'info':
+						toggleInfoMode();
+						break;
+					case 'subtitles':
+						await openMediaTrackPicker(false);
+						return;
+					case 'audio':
+						await openMediaTrackPicker(true);
+						return;
+					default:
+						display.textContent = key.toUpperCase();
+				}
+
+				// Reset display after 2 seconds for non-persistent states
+				if (!['services_shutdown', 'services_restart', 'mute'].includes(key)) {
+					setTimeout(() => {
+						if (display.textContent !== 'OFF') {
+							display.textContent = muted ? 'MUTE' : idleDisplayText();
+						}
+					}, 2000);
+				}
+			}
+
+			// Initialize display and start polling
+			display.textContent = idleDisplayText();
+			// Don't show sample data, let the polling populate it
+			nowPlayingNetwork.textContent = 'Loading...';
+			nowPlayingStatus.textContent = '';
+			nowPlayingTitle.textContent = '';
+			startStatusPolling();
+
+			// Clean up polling when page is unloaded
+			window.addEventListener('beforeunload', stopStatusPolling);
+		</script>
+	</body>
 </html>

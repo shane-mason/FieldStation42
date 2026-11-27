@@ -2,15 +2,20 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import List, Optional
+import json
 import os
 import logging
 import mimetypes
+from urllib.parse import urlparse
 from fs42.station_manager import StationManager
 from fs42.nfo_agent import NFOAgent
 from .tmdb_helper import get_tmdb_helper
 from .player import connected_command_queue, send_web_key
+from .media_browser import station_media_roots
 
 router = APIRouter(prefix="/ppv", tags=["ppv"])
+
+VIDEO_EXTENSIONS = {'.mp4', '.avi', '.mkv', '.mov', '.wmv', '.flv', '.webm', '.m4v'}
 
 # Pydantic Models
 class NFOData(BaseModel):
@@ -27,6 +32,7 @@ class PPVContent(BaseModel):
     has_nfo: bool
     has_image: bool
     image_url: Optional[str] = None
+    modified_at: float
 
 class PPVContentListResponse(BaseModel):
     """Response containing list of PPV content"""
@@ -50,7 +56,6 @@ class PlayFileResponse(BaseModel):
     success: bool
     message: str
 
-# Endpoints
 
 @router.get("/{channel_number}", response_model=PPVContentListResponse)
 async def get_ppv_content(channel_number: int, variation: Optional[str] = None):
@@ -98,8 +103,6 @@ async def get_ppv_content(channel_number: int, variation: Optional[str] = None):
     # Read directory contents
     try:
         contents = []
-        video_extensions = {'.mp4', '.avi', '.mkv', '.mov', '.wmv', '.flv', '.webm', '.m4v'}
-
         for filename in sorted(os.listdir(content_dir)):
             file_path = os.path.join(content_dir, filename)
 
@@ -111,7 +114,7 @@ async def get_ppv_content(channel_number: int, variation: Optional[str] = None):
             _, ext = os.path.splitext(filename)
 
             # Only process video files
-            if ext.lower() in video_extensions:
+            if ext.lower() in VIDEO_EXTENSIONS:
                 base_path = os.path.splitext(file_path)[0]
                 base_name = os.path.splitext(filename)[0]
 
@@ -178,7 +181,8 @@ async def get_ppv_content(channel_number: int, variation: Optional[str] = None):
                     nfo=nfo_data,
                     has_nfo=has_nfo,
                     has_image=has_image,
-                    image_url=image_url
+                    image_url=image_url,
+                    modified_at=os.path.getmtime(file_path),
                 ))
 
         return PPVContentListResponse(
@@ -308,7 +312,8 @@ async def play_file(channel_number: int, play_request: PlayFileRequest, request:
     # Create the command to send to the player
     command = {
         "command": "play_file",
-        "file_path": play_request.file_path
+        "file_path": play_request.file_path,
+        "channel_number": channel_number,
     }
 
     try:
@@ -335,3 +340,76 @@ async def play_file(channel_number: int, play_request: PlayFileRequest, request:
 async def send_key(channel_number: int, key_name: str, request: Request):
     """Deprecated alias for POST /player/web/key/{key_name}."""
     return await send_web_key(key_name, request)
+
+
+@router.post("/{channel_number}/control/{action}")
+async def control_ppv(channel_number: int, action: str, request: Request):
+    """Navigate the active PPV list or control its playing video."""
+    if action not in {"rewind", "play", "pause", "stop", "fastForward"}:
+        raise HTTPException(status_code=400, detail="Action must be rewind, play, pause, stop, or fastForward")
+
+    station = StationManager().station_by_channel(channel_number)
+    web_path = urlparse((station or {}).get("web_url", "")).path.rstrip("/")
+    ppv_pages = (
+        "/static/ppv/ppv.html",
+        "/static/ppv/ppv_list.html",
+        "/static/media_browser/myflix.html",
+    )
+    if (
+        not station
+        or station.get("network_type") != "web"
+        or not station_media_roots(station)
+        or not web_path.endswith(ppv_pages)
+    ):
+        raise HTTPException(status_code=400, detail=f"Channel {channel_number} is not a PPV channel")
+
+    status_path = StationManager().server_conf.get("status_socket")
+    try:
+        with open(status_path, "r") as status_file:
+            player_status = json.load(status_file)
+        active_channel = int(player_status.get("channel_number"))
+    except (OSError, TypeError, ValueError, json.JSONDecodeError):
+        active_channel = None
+        player_status = {}
+
+    if player_status.get("status") != "playing" or active_channel != channel_number:
+        raise HTTPException(status_code=409, detail="The PPV channel is not currently playing")
+
+    video_path = player_status.get("file_path")
+    is_video = False
+    if video_path:
+        # Compare normalized paths without resolving symlinks: catalog entries may
+        # point to media outside the catalog through symlinked files/directories.
+        video_path = os.path.abspath(os.path.normpath(video_path))
+        is_under_content = False
+        for configured_root in station_media_roots(station):
+            content_dir = os.path.abspath(os.path.normpath(configured_root))
+            try:
+                if os.path.commonpath((content_dir, video_path)) == content_dir:
+                    is_under_content = True
+                    break
+            except ValueError:
+                continue
+        is_video = (
+            is_under_content
+            and os.path.splitext(video_path)[1].lower() in VIDEO_EXTENSIONS
+        )
+
+    command_queue = connected_command_queue(request)
+    if is_video:
+        mpv_actions = {
+            "rewind": "ppv_backward",
+            "play": "ppv_play",
+            "pause": "ppv_pause",
+            "stop": "ppv_stop",
+            "fastForward": "ppv_forward",
+        }
+        command_queue.put({"command": "mpv_command", "action": mpv_actions[action]})
+        return {"status": "ok", "action": action, "mode": "video"}
+
+    if action in {"pause", "stop"}:
+        raise HTTPException(status_code=409, detail=f"{action.title()} is available while a PPV movie is playing")
+
+    web_keys = {"rewind": "PageUp", "play": "Enter", "fastForward": "PageDown"}
+    command_queue.put({"command": "web_key", "key": web_keys[action]})
+    return {"status": "ok", "action": action, "mode": "list"}

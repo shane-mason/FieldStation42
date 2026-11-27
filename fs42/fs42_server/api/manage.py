@@ -129,7 +129,7 @@ def _handoff(action, units):
 @router.get("/status")
 def status():
     if StationManager().api_key() is None:
-        return {"enabled": False}
+        return {"enabled": False, "started_at": STARTED_AT}
     git = _git_status()
     return {
         "enabled": True,
@@ -148,12 +148,16 @@ def status():
 def restart(request: Request):
     if not _under_systemd():
         raise HTTPException(status_code=409, detail="FieldStation42 isn't running as a systemd service, so it can't restart itself.")
-    units = _active_units()
-    if not units:
-        raise HTTPException(status_code=409, detail="No active fs42 services found.")
+    if _in_standby():
+        units = _boot_units()
+        _l.warning(f"manage: start from standby requested from {auth.client_ip(request)}")
+        _handoff("start", units)
+        return {"status": "starting", "units": units, "server_started_at": STARTED_AT}
+
+    units = list(dict.fromkeys([*_active_units(), *_boot_units()]))
     _l.warning(f"manage: restart {' '.join(units)} requested from {auth.client_ip(request)}")
     _handoff("restart", units)
-    return {"status": "restarting", "units": units}
+    return {"status": "restarting", "units": units, "server_started_at": STARTED_AT}
 
 
 @router.post("/stop", dependencies=[Depends(auth.require_admin)])
@@ -182,6 +186,46 @@ def start(request: Request):
     _l.warning(f"manage: start {' '.join(units)} requested from {auth.client_ip(request)}")
     _handoff("start", units)
     return {"status": "starting", "units": units}
+
+
+@router.post("/shutdown", dependencies=[Depends(auth.require_admin)])
+def shutdown(request: Request):
+    sudo = shutil.which("sudo")
+    shutdown_command = shutil.which("shutdown")
+    if not sudo or not shutdown_command:
+        raise HTTPException(status_code=503, detail="sudo or shutdown command is unavailable.")
+
+    try:
+        permission = subprocess.run(
+            [sudo, "-n", "-l", "--", shutdown_command, "now"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(status_code=503, detail=f"Could not check shutdown permission: {exc}") from exc
+    if permission.returncode != 0:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Configure passwordless sudo for {shutdown_command} now in /etc/sudoers.d/fieldstation42-power.",
+        )
+
+    # The web server runs in the same user session as FieldStation42. Schedule
+    # the command a few seconds later so the HTTP response can reach the remote.
+    try:
+        subprocess.run(
+            [
+                "systemd-run", "--user", "--collect", "--on-active=5s",
+                sudo, "-n", shutdown_command, "now",
+            ],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.strip() or "Could not schedule the system shutdown."
+        raise HTTPException(status_code=503, detail=detail)
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(status_code=503, detail=f"Could not schedule the system shutdown: {exc}")
+
+    _l.warning(f"manage: shutdown requested from {auth.client_ip(request)}")
+    return {"status": "shutting down"}
 
 
 def _main_config_path():

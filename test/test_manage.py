@@ -65,7 +65,7 @@ def test_require_admin_accepts_key_and_session(key_on):
 
 
 def test_status_with_key_off(key_off):
-    assert manage.status() == {"enabled": False}
+    assert manage.status() == {"enabled": False, "started_at": manage.STARTED_AT}
 
 
 def test_status_shape(key_on, monkeypatch):

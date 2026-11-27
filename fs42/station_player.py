@@ -26,6 +26,7 @@ from fs42.liquid_manager import PlayPoint, ScheduleNotFound
 from fs42.play_point_query import PlayPointQuery, SchedulePastEnd, ScheduleBeforeStart
 from fs42.station_manager import StationManager
 from fs42.slot_reader import SlotReader
+from fs42.subtitle_style import BACKGROUND_COLORS, SUBTITLE_STYLE_PATH, read_subtitle_style
 
 logging.basicConfig(format="%(asctime)s %(levelname)s:%(name)s:%(message)s", level=logging.INFO)
 
@@ -42,6 +43,7 @@ def update_status_socket(
     awaiting_pin=False,
     pin_digits_entered=0,
     metadata=None,
+    previous_channel_available=False,
 ):
     status_obj = {
         "status": status,
@@ -50,6 +52,7 @@ def update_status_socket(
         "timestamp": datetime.datetime.now().strftime(timestamp),
         "awaiting_pin": awaiting_pin,
         "pin_digits_entered": pin_digits_entered,
+        "previous_channel_available": previous_channel_available,
     }
     if title is not None:
         status_obj["title"] = title
@@ -71,6 +74,40 @@ def update_status_socket(
     as_str = json.dumps(status_obj)
     with open(status_socket, "w") as fp:
         fp.write(as_str)
+
+
+def update_pause_status(paused):
+    """Update only the pause flag without discarding current playback metadata."""
+    status_socket = StationManager().server_conf["status_socket"]
+    try:
+        with open(status_socket, "r") as fp:
+            status_obj = json.load(fp)
+        if status_obj.get("status") != "playing":
+            return
+        status_obj["paused"] = bool(paused)
+        with open(status_socket, "w") as fp:
+            json.dump(status_obj, fp)
+    except (OSError, json.JSONDecodeError) as e:
+        logging.getLogger("FieldPlayer").warning(f"Could not update pause status: {e}")
+
+
+def update_playback_progress(position, duration, media_tracks=None):
+    """Store MPV progress and media tracks alongside the current player status."""
+    status_socket = StationManager().server_conf["status_socket"]
+    try:
+        with open(status_socket, "r") as fp:
+            status_obj = json.load(fp)
+        if status_obj.get("status") != "playing":
+            return
+        if duration is not None and duration > 0:
+            status_obj["playback_position"] = max(0.0, float(position))
+            status_obj["playback_duration"] = max(0.0, float(duration))
+        if media_tracks is not None:
+            status_obj.update(media_tracks)
+        with open(status_socket, "w") as fp:
+            json.dump(status_obj, fp)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as e:
+        logging.getLogger("FieldPlayer").debug(f"Could not update playback progress: {e}")
 
 
 class PlayerState(Enum):
@@ -96,6 +133,10 @@ class StationPlayer:
         "toggle_subtitles": ("cycle", "sub-visibility"),
         "cycle_subtitles": ("cycle", "sub"),
         "cycle_audio": ("cycle", "audio"),
+        "ppv_play": ("set_property", "pause", False),
+        "ppv_pause": ("set_property", "pause", True),
+        "ppv_forward": ("seek", 10, "relative"),
+        "ppv_backward": ("seek", -10, "relative"),
     }
 
     scramble_effects = {
@@ -195,6 +236,7 @@ class StationPlayer:
             )
 
         self.station_config = station_config
+        self.previous_station_name = None
         # self.playlist = self.read_json(runtime_filepath)
         self.input_check_fn = input_check_fn
         self.index = 0
@@ -212,12 +254,134 @@ class StationPlayer:
         self.on_play_point = None
         self._active_afx = None
         self._pending_response = None
+        self._next_progress_update = 0.0
+        for setting, value in read_subtitle_style().items():
+            try:
+                self._apply_subtitle_style(setting, value)
+            except Exception as error:
+                self._l.warning(f"Could not restore subtitle {setting}: {error}")
 
     def show_text(self, text, duration=4):
         self.mpv.command("show-text", text, duration)
 
+    def update_status(self, *args, **kwargs):
+        update_status_socket(
+            *args, previous_channel_available=self.previous_station_name is not None, **kwargs
+        )
+
+    def _update_playback_progress(self):
+        now = time.monotonic()
+        if now < self._next_progress_update:
+            return
+        self._next_progress_update = now + 1.0
+        try:
+            position = self.mpv.time_pos
+            duration = self.mpv.duration
+            if position is not None:
+                update_playback_progress(position, duration, self._media_tracks())
+        except Exception as e:
+            self._l.debug(f"Could not read playback progress: {e}")
+
+    def _media_tracks(self):
+        try:
+            position = self.mpv.command("get_property", "playlist-playing-pos")
+            if position is None or position < 0:
+                return None
+            entry_id = self.mpv.command("get_property", f"playlist/{position}/id")
+            if not isinstance(entry_id, int):
+                return None
+            tracks = self.mpv.command("get_property", "track-list") or []
+            visible = self.mpv.command("get_property", "sub-visibility")
+        except Exception as error:
+            self._l.debug(f"Could not read media tracks: {error}")
+            return None
+        media_tracks = {}
+        for kind, status_key in (("sub", "subtitles"), ("audio", "audio_tracks")):
+            available = [track for track in tracks if track["type"] == kind]
+            selected_id = next((
+                track["id"] for track in available
+                if (kind == "audio" or visible) and track.get("selected")
+                and track.get("main-selection", 0) == 0
+            ), None)
+            media_tracks[status_key] = {
+                "entry_id": entry_id,
+                "tracks": [
+                    {"id": track["id"], "language": track.get("lang"), "title": track.get("title")}
+                    for track in available
+                ],
+                "selected_id": selected_id,
+            }
+        return media_tracks
+
+    def _select_media_track(self, action, entry_id, track_id):
+        is_audio = action == "select_audio"
+        if is_audio and track_id is None:
+            return False
+        media_tracks = self._media_tracks()
+        if not media_tracks:
+            return False
+        selection = media_tracks["audio_tracks" if is_audio else "subtitles"]
+        if selection["entry_id"] != entry_id:
+            return False
+        if track_id is not None and all(track["id"] != track_id for track in selection["tracks"]):
+            return False
+        self.mpv.command("set_property", "aid" if is_audio else "sid", "no" if track_id is None else track_id)
+        if not is_audio and track_id is not None:
+            self.mpv.command("set_property", "sub-visibility", True)
+        self._next_progress_update = 0
+        return True
+
+    def _clear_ppv_pause(self):
+        """Clear PPV pause state before starting content on a channel."""
+        try:
+            self.mpv.command("set_property", "pause", False)
+        except Exception as e:
+            self._l.debug(f"Could not clear PPV pause state: {e}")
+
+    def _apply_subtitle_style(self, setting, value):
+        if setting == "position":
+            self.mpv.command("set_property", "sub-pos", value)
+            return
+
+        color = BACKGROUND_COLORS[value]
+        try:
+            border_style = self.mpv.command("get_property", "sub-border-style")
+        except Exception:
+            # Older mpv versions derive the box style from the background alpha.
+            border_style = None
+        if border_style is not None:
+            style = "outline-and-shadow" if value == "none" else "background-box"
+            self.mpv.command("set_property", "sub-border-style", style)
+        self.mpv.command("set_property", "sub-back-color", color)
+        self.mpv.command("set_property", "sub-shadow-offset", 0 if value == "none" else 3)
+
     def mpv_runtime_command(self, action):
         """Run a small set of user-facing mpv runtime commands."""
+        if action.startswith(("subtitle_position:", "subtitle_background:")):
+            try:
+                command, value = action.split(":", 1)
+                setting = command.removeprefix("subtitle_")
+                if setting == "position":
+                    value = int(value)
+                    if not 0 <= value <= 100:
+                        return False
+                self._apply_subtitle_style(setting, value)
+                settings = read_subtitle_style()
+                settings[setting] = value
+                pending = SUBTITLE_STYLE_PATH.with_suffix(".tmp")
+                pending.write_text(json.dumps(settings), encoding="utf-8")
+                pending.replace(SUBTITLE_STYLE_PATH)
+                return True
+            except Exception as error:
+                self._l.warning(f"Could not update subtitle appearance: {error}")
+                return False
+        if action.startswith(("select_subtitle:", "select_audio:")):
+            try:
+                command, entry_id, track_id = action.split(":")
+                return self._select_media_track(command, int(entry_id), None if track_id == "off" else int(track_id))
+            except Exception as error:
+                self._l.warning(f"Failed to select media track: {error}")
+                return False
         mpv_command = self.MPV_RUNTIME_COMMANDS.get(action)
         if not mpv_command:
             self._l.warning(f"Unknown mpv runtime command: {action}")
@@ -225,6 +389,8 @@ class StationPlayer:
 
         try:
             self.mpv.command(*mpv_command)
+            if action in {"ppv_pause", "ppv_play"}:
+                update_pause_status(action == "ppv_pause")
             self._l.info(f"Ran mpv runtime command: {action}")
             return True
         except Exception as e:
@@ -338,7 +504,7 @@ class StationPlayer:
         entered = ""
         self.stop_player()
         self._start_parental_controls_overlay(network_name)
-        update_status_socket(
+        self.update_status(
             "playing",
             network_name,
             channel_number,
@@ -370,7 +536,7 @@ class StationPlayer:
 
                     entered += digit
                     self._update_parental_controls_overlay(len(entered), False)
-                    update_status_socket(
+                    self.update_status(
                         "playing",
                         network_name,
                         channel_number,
@@ -386,7 +552,7 @@ class StationPlayer:
 
                         entered = ""
                         self._update_parental_controls_overlay(0, True)
-                        update_status_socket(
+                        self.update_status(
                             "playing",
                             network_name,
                             channel_number,
@@ -398,7 +564,7 @@ class StationPlayer:
                 elif response.payload == "parental_clear":
                     entered = ""
                     self._update_parental_controls_overlay(0, False)
-                    update_status_socket(
+                    self.update_status(
                         "playing",
                         network_name,
                         channel_number,
@@ -408,7 +574,7 @@ class StationPlayer:
                     )
         finally:
             self._close_parental_controls_overlay()
-            update_status_socket(
+            self.update_status(
                 "idle",
                 network_name,
                 channel_number,
@@ -548,7 +714,7 @@ class StationPlayer:
                                 f"Could not read playback metadata: {e}"
                             )
 
-                    update_status_socket(
+                    self.update_status(
                         "playing",
                         self.station_config["network_name"],
                         self.station_config["channel_number"],
@@ -598,6 +764,7 @@ class StationPlayer:
 
                 # self.mpv.vf = "lavfi=[]"
                 self._l.info(f"playing {file_path}")
+                self._clear_ppv_pause()
                 self.mpv.command("playlist-clear")
                 self.mpv.play(file_path)
                 
@@ -713,10 +880,22 @@ class StationPlayer:
         if self._active_afx:
             self.mpv.command("af", "remove", self._active_afx)
             self._active_afx = None
+        self._clear_ppv_pause()
         self.mpv.command("playlist-clear")
         self.mpv.command("loadfile", file_path, "replace")
         self.mpv.loop_playlist = "inf"
         self.current_playing_file_path = file_path
+
+        if self.station_config:
+            self.update_status(
+                "playing",
+                self.station_config["network_name"],
+                self.station_config["channel_number"],
+                title=os.path.basename(file_path),
+                timestamp=StationManager().server_conf.get("date_time_format", "%Y-%m-%dT%H:%M:%S"),
+                file_path=file_path,
+                content_type="feature",
+            )
 
         # show NFO overlay if the file has overlay-eligible cached metadata
         try:
@@ -730,8 +909,16 @@ class StationPlayer:
         # this will keep going until channel change or other interrupt
         while True:
             time.sleep(0.05)
+            self._update_playback_progress()
             response = self.input_check_fn()
             if response:
+                if (
+                    response.status == PlayerState.SUCCESS
+                    and response.payload == "mpv_command:ppv_stop"
+                ):
+                    self.stop_player()
+                    self._close_now_playing()
+                    return PlayerOutcome(PlayerState.SUCCESS)
                 if self.handle_runtime_command_outcome(response):
                     continue
                 if self.is_non_interrupting(response):
@@ -747,6 +934,7 @@ class StationPlayer:
         if self._active_afx:
             self.mpv.command("af", "remove", self._active_afx)
             self._active_afx = None
+        self._clear_ppv_pause()
         self.mpv.command("playlist-clear")
         self.mpv.loop_playlist = "no"
         self.mpv.loop_file = "no"
@@ -754,7 +942,7 @@ class StationPlayer:
         self.current_playing_file_path = file_path
 
         if self.station_config:
-            update_status_socket(
+            self.update_status(
                 "playing",
                 self.station_config["network_name"],
                 self.station_config["channel_number"],
@@ -768,6 +956,7 @@ class StationPlayer:
 
         while True:
             time.sleep(0.05)
+            self._update_playback_progress()
             try:
                 if not started:
                     started = self.mpv.time_pos is not None
@@ -806,6 +995,7 @@ class StationPlayer:
             # Clear any existing playlist and load the files
             self.current_playing_file_path = "playlist"
 
+            self._clear_ppv_pause()
             self.mpv.command("playlist-clear")
 
             # Load files using loadfile with 'append' flag
@@ -938,7 +1128,7 @@ class StationPlayer:
             self.current_playing_file_path = None
 
         # update status
-        update_status_socket(
+        self.update_status(
             "playing",
             self.station_config["network_name"],
             self.station_config["channel_number"],
@@ -966,6 +1156,7 @@ class StationPlayer:
 
     def stop_player(self):
         try:
+            self._clear_ppv_pause()
             self.mpv.stop()
             self.current_playing_file_path = None
         except Exception:
@@ -998,7 +1189,7 @@ class StationPlayer:
         self.current_playing_file_path = None
 
         # update status
-        update_status_socket(
+        self.update_status(
             "playing",
             self.station_config["network_name"],
             self.station_config["channel_number"],
@@ -1153,6 +1344,7 @@ class StationPlayer:
                     # this is our main event loop
                     keep_waiting = True
                     while keep_waiting:
+                        self._update_playback_progress()
                         if not self.skip_reception_check:
                             self.update_reception()
                         else:

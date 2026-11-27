@@ -1,3 +1,4 @@
+import json
 import signal
 from PySide6.QtCore import QUrl, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QMainWindow
@@ -188,13 +189,25 @@ class WebRenderApp(QApplication):
             # Handle key injection commands
             if isinstance(msg, str) and msg.startswith("key:"):
                 key_name = msg[4:]
-                if key_name not in {"PageUp", "PageDown", "Enter", "NavLeft", "NavRight"}:
+                if key_name not in {
+                    "PageUp", "PageDown", "Enter", "Escape", "NavLeft", "NavRight",
+                    "Space", "Backspace", "Clear", *"ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                    *"0123456789",
+                    "Apostrophe", "Comma", "Hyphen", "Period", "Slash",
+                    "Colon", "Semicolon", "Question", "Exclamation",
+                }:
                     print(f"WebRender: rejected disallowed key '{key_name}'")
                     return
+                event_key = {
+                    "Space": " ", "Apostrophe": "'", "Comma": ",", "Hyphen": "-",
+                    "Period": ".", "Slash": "/", "Colon": ":", "Semicolon": ";",
+                    "Question": "?", "Exclamation": "!",
+                }.get(key_name, key_name)
+                event_code = f"Key{key_name}" if len(key_name) == 1 and key_name.isalpha() else key_name
                 js = f"""
                 document.dispatchEvent(new KeyboardEvent('keydown', {{
-                    key: '{key_name}',
-                    code: '{key_name}',
+                    key: {json.dumps(event_key)},
+                    code: {json.dumps(event_code)},
                     bubbles: true,
                     cancelable: true
                 }}));

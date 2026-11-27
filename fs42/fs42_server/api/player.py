@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, Request, HTTPException, Path
+from typing import Literal
 import json
 import os
 import subprocess
@@ -7,10 +8,12 @@ import re
 import platform
 from fs42.station_manager import StationManager
 from fs42.fs42_server.api.media import PROJECT_ROOT
+from fs42.subtitle_style import read_subtitle_style
 
 router = APIRouter(prefix="/player", tags=["player"])
 
 VOLUME_SOCKET = "runtime/volume.socket"
+MUTE_SOCKET = "runtime/mute.socket"
 
 # Percentage the volume changes by on each volume up/down request.
 VOLUME_STEP = 2
@@ -225,6 +228,12 @@ async def player_channel(channel: str):
     return {"command": command}
 
 
+@router.post("/channels/previous")
+async def player_previous_channel(request: Request):
+    connected_command_queue(request).put({"command": "previous"})
+    return {"status": "ok"}
+
+
 @router.post("/channels/guide")
 async def show_guide(request:Request):
     command_queue = connected_command_queue(request)
@@ -232,7 +241,14 @@ async def show_guide(request:Request):
     return {"status" : "ok"}
 
 
-WEB_KEYS = {"PageUp", "PageDown", "Enter", "NavLeft", "NavRight"}
+WEB_KEYS = {
+    "PageUp", "PageDown", "Enter", "Escape", "NavLeft", "NavRight",
+    "Space", "Backspace", "Clear",
+    *"ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    *"0123456789",
+    "Apostrophe", "Comma", "Hyphen", "Period", "Slash",
+    "Colon", "Semicolon", "Question", "Exclamation",
+}
 
 
 @router.post("/web/key/{key_name}")
@@ -243,6 +259,7 @@ async def send_web_key(key_name: str, request: Request):
     command_queue = connected_command_queue(request)
     command_queue.put({"command": "web_key", "key": key_name})
     return {"success": True, "key": key_name}
+
 
 @router.get("/commands/stop")
 @router.post("/commands/stop")
@@ -270,6 +287,66 @@ async def mpv_toggle_subtitles(request: Request):
 async def mpv_cycle_subtitles(request: Request):
     """Cycle through available subtitle tracks for the active mpv player."""
     return await _queue_mpv_command(request, "cycle_subtitles")
+
+
+async def _mpv_tracks(status_key: str):
+    try:
+        status = await get_player_status()
+    except (OSError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=503, detail="Player status is temporarily unavailable.") from error
+    if status.get("status") == "playing" and not status.get("awaiting_pin"):
+        tracks = status.get(status_key)
+        if tracks:
+            return tracks
+    return {"entry_id": None, "tracks": [], "selected_id": None}
+
+
+async def _mpv_select_track(request: Request, is_audio: bool, entry_id: int, track_id: int | None):
+    tracks = await _mpv_tracks("audio_tracks" if is_audio else "subtitles")
+    if tracks["entry_id"] != entry_id:
+        raise HTTPException(status_code=409, detail="Playback changed. Reopen the track picker.")
+    if track_id is not None and all(track["id"] != track_id for track in tracks["tracks"]):
+        raise HTTPException(status_code=409, detail="That track is no longer available.")
+    selection = "off" if track_id is None else track_id
+    action = "select_audio" if is_audio else "select_subtitle"
+    return await _queue_mpv_command(request, f"{action}:{entry_id}:{selection}")
+
+
+@router.get("/mpv/subtitles")
+async def mpv_subtitles():
+    return await _mpv_tracks("subtitles")
+
+
+@router.post("/mpv/subtitles/{entry_id}")
+async def mpv_select_subtitle(request: Request, entry_id: int, track_id: int | None = None):
+    return await _mpv_select_track(request, False, entry_id, track_id)
+
+
+@router.get("/mpv/subtitle-style")
+async def mpv_subtitle_style():
+    return {"position": 100, "background": "none", **read_subtitle_style()}
+
+
+@router.post("/mpv/subtitle-style/position/{position}")
+async def mpv_subtitle_position(request: Request, position: int = Path(ge=0, le=100)):
+    return await _queue_mpv_command(request, f"subtitle_position:{position}")
+
+
+@router.post("/mpv/subtitle-style/background/{background}")
+async def mpv_subtitle_background(
+    request: Request, background: Literal["none", "translucent", "solid"]
+):
+    return await _queue_mpv_command(request, f"subtitle_background:{background}")
+
+
+@router.get("/mpv/audio-tracks")
+async def mpv_audio_tracks():
+    return await _mpv_tracks("audio_tracks")
+
+
+@router.post("/mpv/audio-tracks/{entry_id}")
+async def mpv_select_audio(request: Request, entry_id: int, track_id: int):
+    return await _mpv_select_track(request, True, entry_id, track_id)
 
 
 @router.get("/mpv/cycle-audio")
@@ -346,6 +423,35 @@ async def volume_mute():
     return await _control_volume("mute")
 
 
+@router.get("/volume/status")
+async def volume_status():
+    """Return the current system volume and mute state without changing it."""
+    status = await _read_volume_status()
+    if status:
+        return status
+    raise HTTPException(status_code=500, detail="Could not read the current volume status.")
+
+
+async def _read_volume_status():
+    """Read the first available system mixer without changing it."""
+    readers = []
+    if shutil.which("pactl") is not None:
+        readers.append(_get_pulseaudio_mute_status)
+    if shutil.which("amixer") is not None:
+        readers.append(_get_amixer_volume_status)
+    if shutil.which("wpctl") is not None:
+        readers.append(_get_wireplumber_volume)
+
+    for reader in readers:
+        try:
+            volume = await reader()
+            if volume != "unknown":
+                return {"volume": volume, "muted": _volume_is_muted(volume)}
+        except Exception:
+            continue
+    return None
+
+
 async def _control_volume(action: str):
     """Control volume using the most appropriate Linux audio system"""
     
@@ -380,108 +486,74 @@ async def _control_volume(action: str):
     if not response:
         raise HTTPException(status_code=500, detail=f"No supported audio system found or all failed. Available: amixer={amixer_available}, pactl={pactl_available}, wpctl={wpctl_available}")
 
+    current_status = await _read_volume_status()
+    response["muted"] = (
+        current_status["muted"]
+        if current_status
+        else _volume_is_muted(response.get("volume"))
+    )
     as_str = json.dumps(response)
     with open(VOLUME_SOCKET, "w") as fp:
         fp.write(as_str)
+    with open(MUTE_SOCKET, "w") as fp:
+        json.dump({"muted": response["muted"]}, fp)
 
     return response
 
 async def _volume_amixer(action: str):
-    """Control volume using ALSA amixer (most common on Raspberry Pi)"""
-    mixer = "Master"
-
-    try:
-        if action == "up":
-            # Check current volume before increasing
-            get_status = subprocess.run(
-                [*AMIXER, "sget", mixer],
-                capture_output=True, text=True, check=True
-            )
-            current_vol_match = re.search(r'\[(\d+)%\]', get_status.stdout)
-            current_vol = int(current_vol_match.group(1)) if current_vol_match else 0
-
-            # Cap at 100%
-            if current_vol >= 100:
-                return {"action": action, "method": "amixer", "status": "capped", "message": "Volume already at maximum (100%)", "volume": "100%"}
-            elif current_vol > 100 - VOLUME_STEP:
-                # Set to exactly 100% if we're close
-                cmd = [*AMIXER, "sset", mixer, "100%"]
-                message = "Volume set to maximum (100%)"
-            else:
-                cmd = [*AMIXER, "sset", mixer, f"{VOLUME_STEP}%+"]
-                message = f"Volume increased by {VOLUME_STEP}%"
-        elif action == "down":
-            cmd = [*AMIXER, "sset", mixer, f"{VOLUME_STEP}%-"]
-            message = f"Volume decreased by {VOLUME_STEP}%"
-        elif action == "mute":
-            # For mute, we need to check current state and toggle
-            # First get current mute status
-            get_status = subprocess.run(
-                [*AMIXER, "sget", mixer],
-                capture_output=True, text=True, check=True
-            )
-            # Check if currently muted - look for [off] in output
-            is_muted = "[off]" in get_status.stdout
-
-            # Toggle: if muted, unmute; if unmuted, mute
-            mute_action = "unmute" if is_muted else "mute"
-            cmd = [*AMIXER, "sset", mixer, mute_action]
-            message = f"Mute {'off' if is_muted else 'on'}"
-        else:
-            raise ValueError(f"Invalid action: {action}")
-
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
-        # Try to extract volume level from amixer output
-        volume_level = _extract_amixer_volume(result.stdout)
-        return {"action": action, "method": "amixer", "status": "success", "message": message, "volume": volume_level}
-
-    except subprocess.CalledProcessError:
-        # If Master doesn't work, try PCM
+    """Control volume using ALSA amixer (most common on Raspberry Pi)."""
+    for mixer in ("Master", "PCM"):
         try:
-            mixer = "PCM"
+            current = subprocess.run(
+                [*AMIXER, "sget", mixer], capture_output=True, text=True, check=True
+            ).stdout
+            is_muted = "[off]" in current
+            status = "success"
             if action == "up":
-                # Check current volume before increasing
-                get_status = subprocess.run(
-                    [*AMIXER, "sget", mixer],
-                    capture_output=True, text=True, check=True
-                )
-                current_vol_match = re.search(r'\[(\d+)%\]', get_status.stdout)
-                current_vol = int(current_vol_match.group(1)) if current_vol_match else 0
-
-                # Cap at 100%
-                if current_vol >= 100:
-                    return {"action": action, "method": "amixer", "status": "capped", "message": "Volume already at maximum (100%)", "volume": "100%"}
-                elif current_vol > 100 - VOLUME_STEP:
-                    # Set to exactly 100% if we're close
-                    cmd = [*AMIXER, "sset", mixer, "100%"]
+                match = re.search(r"\[(\d+)%\]", current)
+                current_volume = int(match.group(1)) if match else 0
+                if current_volume >= 100:
+                    status = "capped"
+                    message = "Volume already at maximum (100%)"
+                    settings = []
+                elif current_volume > 100 - VOLUME_STEP:
                     message = "Volume set to maximum (100%)"
+                    settings = ["100%"]
                 else:
-                    cmd = [*AMIXER, "sset", mixer, f"{VOLUME_STEP}%+"]
                     message = f"Volume increased by {VOLUME_STEP}%"
+                    settings = [f"{VOLUME_STEP}%+"]
             elif action == "down":
-                cmd = [*AMIXER, "sset", mixer, f"{VOLUME_STEP}%-"]
                 message = f"Volume decreased by {VOLUME_STEP}%"
+                settings = [f"{VOLUME_STEP}%-"]
             elif action == "mute":
-                # For mute with PCM, check current state and toggle
-                get_status = subprocess.run(
-                    [*AMIXER, "sget", mixer],
-                    capture_output=True, text=True, check=True
-                )
-                is_muted = "[off]" in get_status.stdout
-                mute_action = "unmute" if is_muted else "mute"
-                cmd = [*AMIXER, "sset", mixer, mute_action]
                 message = f"Mute {'off' if is_muted else 'on'}"
+                settings = ["unmute" if is_muted else "mute"]
+            else:
+                raise ValueError(f"Invalid action: {action}")
 
-            result = subprocess.run(cmd, capture_output=True, text=True, check=True)
-            volume_level = _extract_amixer_volume(result.stdout)
-            return {"action": action, "method": "amixer", "status": "success", "message": f"{message} (PCM)", "volume": volume_level}
-        except subprocess.CalledProcessError as e:
-            raise HTTPException(status_code=500, detail=f"ALSA amixer failed: {e.stderr}")
+            if action in ("up", "down") and is_muted:
+                settings.append("unmute")
+            if settings:
+                current = subprocess.run(
+                    [*AMIXER, "sset", mixer, *settings],
+                    capture_output=True, text=True, check=True,
+                ).stdout
+            if mixer == "PCM" and status != "capped":
+                message += " (PCM)"
+            return {
+                "action": action, "method": "amixer", "status": status,
+                "message": message, "volume": _extract_amixer_volume(current),
+            }
+        except subprocess.CalledProcessError as error:
+            if mixer == "PCM":
+                raise HTTPException(status_code=500, detail=f"ALSA amixer failed: {error.stderr}") from error
+
 
 
 async def _volume_pulseaudio(action: str):
     """Control volume using PulseAudio pactl"""
     try:
+        status = "success"
         if action == "up":
             # Check current volume before increasing
             current_volume_str = await _get_pulseaudio_volume()
@@ -490,7 +562,9 @@ async def _volume_pulseaudio(action: str):
 
             # Cap at 100% (PulseAudio uses 65536 as 100%)
             if current_vol >= 100:
-                return {"action": action, "method": "pulseaudio", "status": "capped", "message": "Volume already at maximum (100%)", "volume": "100%"}
+                cmd = None
+                status = "capped"
+                message = "Volume already at maximum (100%)"
             elif current_vol > 100 - VOLUME_STEP:
                 # Set to exactly 100%
                 cmd = ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "100%"]
@@ -507,15 +581,23 @@ async def _volume_pulseaudio(action: str):
         else:
             raise ValueError(f"Invalid action: {action}")
 
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        if cmd:
+            subprocess.run(cmd, capture_output=True, text=True, check=True)
+        if action in ("up", "down"):
+            subprocess.run(
+                ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
+                capture_output=True, text=True, check=True,
+            )
 
         # Get current volume and mute status after the change
         if action == "mute":
             volume_level = await _get_pulseaudio_mute_status()
+        elif status == "capped":
+            volume_level = "100%"
         else:
             volume_level = await _get_pulseaudio_volume()
 
-        return {"action": action, "method": "pulseaudio", "status": "success", "message": message, "volume": volume_level}
+        return {"action": action, "method": "pulseaudio", "status": status, "message": message, "volume": volume_level}
 
     except subprocess.CalledProcessError as e:
         raise HTTPException(status_code=500, detail=f"PulseAudio pactl failed: {e.stderr}")
@@ -538,7 +620,12 @@ async def _volume_wireplumber(action: str):
         else:
             raise ValueError(f"Invalid action: {action}")
 
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        subprocess.run(cmd, capture_output=True, text=True, check=True)
+        if action in ("up", "down"):
+            subprocess.run(
+                ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"],
+                capture_output=True, text=True, check=True,
+            )
 
         # Try to get current volume from wpctl
         volume = await _get_wireplumber_volume()
@@ -565,6 +652,26 @@ def _extract_amixer_volume(output: str) -> str:
             return f"{volume}%"
     except:
         return "unknown"
+
+
+def _volume_is_muted(volume) -> bool:
+    return "MUTED" in str(volume).upper() or str(volume).upper() == "MUTE"
+
+
+async def _get_amixer_volume_status() -> str:
+    """Read ALSA volume status, falling back from Master to PCM."""
+    for mixer in ("Master", "PCM"):
+        try:
+            result = subprocess.run(
+                [*AMIXER, "sget", mixer],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return _extract_amixer_volume(result.stdout)
+        except subprocess.CalledProcessError:
+            continue
+    return "unknown"
 
 
 async def _get_pulseaudio_volume() -> str:
@@ -612,7 +719,7 @@ async def _get_pulseaudio_mute_status() -> str:
             return f"{volume}%"
 
     except:
-        return "MUTE"
+        return "unknown"
 
 
 async def _get_wireplumber_volume() -> str:

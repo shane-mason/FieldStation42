@@ -48,7 +48,7 @@ def test_web_key_is_forwarded(key):
     queue.put.assert_called_once_with({"command": "web_key", "key": key})
 
 
-@pytest.mark.parametrize("key", ["ArrowLeft", "Escape", "a"])
+@pytest.mark.parametrize("key", ["ArrowLeft", "F1", "a"])
 def test_web_key_rejects_unknown_keys(key):
     queue = MagicMock()
     with pytest.raises(HTTPException) as err:
