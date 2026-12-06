@@ -1,0 +1,7 @@
+[Plymouth Theme]
+Name=J2 Shutdown
+Description=Black shutdown screen with power symbol
+ModuleName=script
+[script]
+ImageDir=/usr/share/plymouth/themes/j2-shutdown
+ScriptFile=/usr/share/plymouth/themes/j2-shutdown/j2-shutdown.script

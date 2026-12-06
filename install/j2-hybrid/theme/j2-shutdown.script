@@ -1,0 +1,12 @@
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+image = Image("shutdown.png");
+w = Window.GetWidth();
+h = Window.GetHeight();
+scale = 1;
+if (w < image.GetWidth()) scale = w / image.GetWidth();
+if (h < image.GetHeight() * scale) scale = h / image.GetHeight();
+image = image.Scale(image.GetWidth() * scale, image.GetHeight() * scale);
+sprite = Sprite(image);
+sprite.SetX(Window.GetX() + (w - image.GetWidth()) / 2);
+sprite.SetY(Window.GetY() + (h - image.GetHeight()) / 2);
