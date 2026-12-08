@@ -8,7 +8,7 @@ DEFAULT_UPPERCASE_WORDS = {
     "AI", "GI", "RIPD", "THX", "UHF", "SHIELD", "SEAL", "ALF",
     "RV", "POW", "MIA", "XXX", "DEBS", "PCU", "FUBAR", "TMNT",
     "RRR", "RBG", "JCVD", "WWE", "WWF", "BMX", "CHIPS", "MXC",
-    "SAS", "MI5", "CB4", "PK", "LOL", "BFG", "II", "PM"
+    "SAS", "MI5", "CB4", "PK", "LOL", "BFG", "II", "PM",
     "III", "IV", "VI", "VII", "VIII", "IX", "XI", "XII",
     "XIII", "XIV", "XV",
     "NFL", "MLB", "NBA", "NHL", "MLS", "NCAA", "WNBA", "PGA",
@@ -17,7 +17,7 @@ DEFAULT_UPPERCASE_WORDS = {
     "NBC", "CBS", "ABC", "PBS", "MTV", "VH1", "TBS", "TNT",
     "TLC", "HBO", "ESPN", "CNN", "CNBC", "MSNBC", "BBC", "ITV",
     "CBC", "QVC", "HSN", "WGN", "KTLA", "TCM", "IFC", "SYFY",
-    "AMC", "FX", "CW", "HLN", "WB", "MGM", "PG", "UPN",
+    "AMC", "FX", "CW", "HLN", "WB", "MGM", "PG", "UPN", "TNG", "DS9",
 }
 
 
