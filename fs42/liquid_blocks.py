@@ -113,7 +113,7 @@ class LiquidBlock:
         # Prefer chapter markers over black detection
         break_points = _fluid.get_chapters(self.content.realpath)
         if not break_points:
-            # Fall back to black detection if no chapters
+            # Fall back to legacy black-detect breaks cached by the retired -b scanner
             break_points = _fluid.get_breaks(self.content.realpath)
 
         strict_count = None

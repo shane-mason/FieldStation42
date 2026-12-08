@@ -123,6 +123,9 @@ class FluidStatements:
         """
         values = (entry.duration, entry.size, entry.last_mod, now, now, entry.meta, media_type, entry.path)
         cursor.execute(update, values)
+        # Stale chapters must be dropped so the next catalog build rescans the changed file
+        cursor.execute("DELETE FROM chapter_points WHERE path=?", (entry.path,))
+        cursor.execute("DELETE FROM break_points WHERE path=?", (entry.path,))
         cursor.close()
         connection.commit()
 
@@ -155,16 +158,6 @@ class FluidStatements:
         connection.commit()
 
     @staticmethod
-    def add_break_points(connection: sqlite3.Connection, path: str, points: dict):
-        """Add or update the break points for this file"""
-        cursor = connection.cursor()
-        now = datetime.datetime.now()
-        json_points = json.dumps(points)
-        cursor.execute("REPLACE INTO break_points VALUES(?, ?, ?)", (path, json_points, now))
-        cursor.close()
-        connection.commit()
-
-    @staticmethod
     def get_break_points(connection: sqlite3.Connection, path: str) -> dict:
         """Get the break points for this file"""
         cursor = connection.cursor()
@@ -176,13 +169,6 @@ class FluidStatements:
         cursor.close()
         return result
     
-    def delete_break_points(connection: sqlite3.Connection, path: str):
-        """Delete any break points for this file"""
-        cursor = connection.cursor()
-        cursor.execute("DELETE FROM break_points WHERE path=?", (path,))
-        cursor.close()
-        connection.commit()
-
     @staticmethod
     def add_chapter_points(connection: sqlite3.Connection, path: str, points: dict):
         """Add or update the chapter points for this file"""

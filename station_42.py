@@ -95,7 +95,7 @@ def build_parser():
     parser.add_argument(
         "-b",
         "--break_detect_dir",
-        help="Scan for points break insertion point in media files in the provided directory. (VERY experimental)",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "-t",
@@ -141,7 +141,7 @@ def build_parser():
         "-f",
         "--force",
         action="store_true",
-        help="With -r or -x will force deletion of schedules and catalogs if they are failing. Won't reset sequences, file cache or breakpoints",
+        help="With -r or -x will force deletion of schedules and catalogs if they are failing. Won't reset sequences, file cache, chapter markers or legacy break points",
     )
     parser.add_argument(
         "--skip_chapter_scan",
@@ -156,7 +156,7 @@ def build_parser():
     parser.add_argument(
         "--reset_breaks",
         action="store_true",
-        help="Clear all cached break points from the database",
+        help="Clear all legacy black-detect break points from the database",
     )
     parser.add_argument(
         "-v",
@@ -492,9 +492,11 @@ def main():
                     )
 
     if args.break_detect_dir is not None:
-        _l.info("Scanning for break detection points in media files...")
-        FluidBuilder().scan_breaks(args.break_detect_dir)
-        success_messages.append("I scanned for break detection points")
+        console.print(
+            "[yellow]Black-frame break detection (-b) is deprecated and no longer scans. "
+            "Embed chapter markers in your video files instead, e.g. with chapter-marker-thingy: "
+            "https://github.com/shane-mason/chapter-marker-thingy[/yellow]"
+        )
 
     if args.chapter_detect_dir is not None:
         _l.info("Scanning for chapter markers in media files...")

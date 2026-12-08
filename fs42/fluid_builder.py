@@ -51,38 +51,6 @@ class FluidBuilder:
         finally:
             connection.close()
 
-    def scan_breaks(self, dir_path):
-        connection = sqlite3.connect(self.db_path)
-        try:
-            self._l.info(f"Scanning directory {dir_path} for breaks")
-            if not os.path.isdir(dir_path):
-                raise FileNotFoundError(f"Directory does not exist {dir_path}")
-            dir_path = os.path.realpath(dir_path)
-            file_list = MediaProcessor._rfind_media(dir_path)
-
-            # Check the cache because we require the duration to prococess.
-            file_paths = [os.path.realpath(file) for file in file_list]
-            cached_files = {}
-            for path in file_paths:
-                cached = FluidStatements.check_file_cache(connection, path)
-                if cached:
-                    cached_files[path] = cached
-
-            for file in file_list:
-                rfp = os.path.realpath(file)
-                if rfp in cached_files:
-                    cached = cached_files[rfp]
-                    if FluidStatements.get_break_points(connection, rfp):
-                        self._l.info(f"Breaks already exists for {rfp}")
-                    else:
-                        breaks = MediaProcessor.black_detect(rfp, cached.duration)
-                        FluidStatements.add_break_points(connection, rfp, breaks)
-                else:
-                    self._l.warning(f"{rfp} is not in catalog cache - not adding break points.")
-            connection.commit()
-        finally:
-            connection.close()
-
     def get_breaks(self, full_path):
         #fname = os.path.realpath(fname)
         connection = sqlite3.connect(self.db_path)
@@ -155,11 +123,3 @@ class FluidBuilder:
             connection.commit()
         finally:
             connection.close()
-
-
-if __name__ == "__main__":
-    logging.basicConfig(format="%(levelname)s:%(name)s:%(message)s", level=logging.INFO)
-    builder = FluidBuilder()
-    # builder.scan_file_cache("catalog/nbc_content/")
-    # exists = builder.check_file_cache("FieldStation42/catalog/public_domain/bextra/post-black.mov")
-    builder.scan_breaks("catalog/public_domain/feature/sub/a/")
