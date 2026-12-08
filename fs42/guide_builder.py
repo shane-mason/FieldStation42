@@ -11,8 +11,12 @@ from fs42.title_parser import TitleParser
 from fs42.metadata_io import MetadataIO
 
 def normalize_video_title(title):
-    custom_patterns = StationManager().server_conf.get("title_patterns", [])
-    return TitleParser.parse_title(title, custom_patterns)
+    server_conf = StationManager().server_conf
+    return TitleParser.parse_title(
+        title,
+        server_conf.get("title_patterns", []),
+        uppercase_words=server_conf.get("title_uppercase_words", []),
+    )
 
 
 def metadata_title_for_block(programming_block):

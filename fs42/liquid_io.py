@@ -290,8 +290,12 @@ class LiquidIO:
         the_title = _title
 
         if main_normal:
-            custom_patterns = StationManager().server_conf.get("title_patterns", [])
-            the_title = TitleParser.parse_title(the_title, custom_patterns)
+            server_conf = StationManager().server_conf
+            the_title = TitleParser.parse_title(
+                the_title,
+                server_conf.get("title_patterns", []),
+                uppercase_words=server_conf.get("title_uppercase_words", []),
+            )
 
         args = (
             content_obj,

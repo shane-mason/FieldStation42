@@ -251,3 +251,17 @@ class TestTitleParserCustomPatterns:
         ]
 
         assert TitleParser.parse_title(episode, custom_patterns) == "Show Name"
+
+class TestUppercaseWords:
+
+    def test_custom_word_is_uppercased(self):
+        assert TitleParser.parse_title("snl best of - s01e01", uppercase_words=["SNL"]) == "SNL Best Of"
+
+    def test_custom_word_matching_ignores_case(self):
+        assert TitleParser.parse_title("Snl Best Of", uppercase_words=["snl"]) == "SNL Best Of"
+
+    def test_custom_words_add_to_the_defaults(self):
+        assert TitleParser.parse_title("snl and the fbi", uppercase_words=["SNL"]) == "SNL And The FBI"
+
+    def test_without_custom_words_only_defaults_apply(self):
+        assert TitleParser.parse_title("snl and the fbi") == "Snl And The FBI"

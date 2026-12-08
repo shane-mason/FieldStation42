@@ -99,6 +99,11 @@
       },
       "description": "Extra regular expressions for pulling titles out of filenames. They are tried before the built-in ones. 'Group' is the capture group that holds the title."
     },
+    "title_uppercase_words": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "Extra words to show in all capitals in cleaned-up titles, such as acronyms. Added to the built-in list. Each must be a single word without spaces, dots, dashes or underscores."
+    },
     "api_key": {
       "type": "string",
       "pattern": "\\S",

@@ -31,6 +31,7 @@ DOCS_EXAMPLE = {
     "parental_controls_theme": "classic",
     "api_key": "correct-horse-battery-staple",
     "standby_image": "runtime/standby.png",
+    "title_uppercase_words": ["SNL", "TGIF"],
     "overlay_conf": {"overlay_effect": "drop_shadow", "overlay_text_color": [255, 255, 0, 255]},
 }
 
@@ -61,6 +62,10 @@ def test_valid_configs_pass(conf):
     ({"custom_holidays": {"xmas": "Dec 25th"}}, "custom_holidays.xmas"),
     ({"api_key": "  "}, "api_key: can't be blank"),
     ({"recall_last_channel": "yes"}, "recall_last_channel"),
+    ({"title_uppercase_words": "SNL"}, "title_uppercase_words"),
+    ({"title_uppercase_words": [""]}, "title_uppercase_words.0"),
+    ({"title_uppercase_words": ["SNL", "S.N.L"]}, "title_uppercase_words.1: 'S.N.L' must be a single word"),
+    ({"title_uppercase_words": ["two words"]}, "title_uppercase_words.0: 'two words' must be a single word"),
 ])
 def test_invalid_configs_fail(conf, expected):
     ok, message = StationIO().validate_main_config(conf)
@@ -105,3 +110,19 @@ def test_loader_warns_about_unknown_keys(caplog):
 def test_standby_image_reaches_server_conf():
     manager = _load({"standby_image": "catalog/standby.png"})
     assert manager.server_conf["standby_image"] == "catalog/standby.png"
+
+
+def test_title_uppercase_words_reach_server_conf():
+    manager = _load({"title_uppercase_words": ["SNL", "TGIF"]})
+    assert manager.server_conf["title_uppercase_words"] == ["SNL", "TGIF"]
+
+
+def test_title_uppercase_words_default_to_empty():
+    assert _load({}).server_conf["title_uppercase_words"] == []
+
+
+def test_title_uppercase_words_that_are_not_a_list_are_ignored(caplog):
+    with caplog.at_level(logging.ERROR):
+        manager = _load({"title_uppercase_words": "SNL"})
+    assert manager.server_conf["title_uppercase_words"] == []
+    assert "title_uppercase_words must be a list" in caplog.text

@@ -449,6 +449,11 @@ class StationIO:
             except re.error as e:
                 return False, f"title_patterns.{i}.pattern: not a valid regular expression ({e})"
 
+        for i, word in enumerate(conf.get("title_uppercase_words", [])):
+            if re.search(r"[\s._-]", word):
+                return False, (f"title_uppercase_words.{i}: '{word}' must be a single word "
+                               "without spaces, dots, dashes or underscores")
+
         holidays = conf.get("custom_holidays", {})
         for name, date in holidays.items():
             if not (schedule_hint.CustomHolidayHint.fixed_pattern.match(date)

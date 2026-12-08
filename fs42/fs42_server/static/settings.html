@@ -354,10 +354,21 @@
                 body);
             draw();
 
+            const uppercaseWords = el('input', {
+                class: 'sv-input',
+                value: (conf.title_uppercase_words || []).join(' '),
+                placeholder: 'SNL TGIF',
+                oninput: (e) => {
+                    const words = e.target.value.split(/\s+/).filter(Boolean);
+                    setOrDelete(conf, 'title_uppercase_words', words.length ? words : undefined);
+                },
+            });
+
             return section('Titles & Metadata', null,
                 el('div', { class: 'sv-row', style: 'margin-top:0;' }, checkbox(conf, 'normalize_titles', 'Clean up titles from filenames', true)),
                 el('div', { class: 'sv-grid', style: 'margin-top:0.75em;' },
-                    field('TMDB API key', 'tmdb_api_key', textInput(conf, 'tmdb_api_key', { placeholder: 'none' }))),
+                    field('TMDB API key', 'tmdb_api_key', textInput(conf, 'tmdb_api_key', { placeholder: 'none' })),
+                    field('Uppercase words (space separated)', 'title_uppercase_words', uppercaseWords)),
                 el('div', { class: 'sv-label', style: 'margin-top:1.25em;' }, 'Title patterns', helpTip(describe('title_patterns'))),
                 table,
                 el('button', { type: 'button', class: 'pure-button sv-small', textContent: 'Add pattern',
