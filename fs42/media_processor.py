@@ -495,7 +495,7 @@ class MediaProcessor:
 
             segmented = MediaProcessor.calc_black_segments(segments, base_duration)
 
-            while min_segment(segmented) < timings.MIN_1 and len(segmented) > 1:
+            while len(segmented) > 1 and min_segment(segmented) < timings.MIN_1:
                 segmented = remove_min(segmented)
                 segmented = MediaProcessor.calc_black_segments(segmented, base_duration)
 
