@@ -27,13 +27,13 @@ class AutoBumpAgent:
 
     @staticmethod
     def day_parts():
-        from fs42.station_manager import StationManager
+        from fs42.station_manager import StationManager, DEFAULT_DAY_PARTS
 
         try:
             return StationManager().get_day_parts()
         except KeyError:
-            return {}
-
+            return DEFAULT_DAY_PARTS
+        
     @staticmethod
     def bump_page_url():
         return AutoBumpAgent.static_url("bump/bump.html")
@@ -208,6 +208,60 @@ class AutoBumpAgent:
             return None
 
     @staticmethod
+    def is_daypart_name(name, day_parts):
+        name = name.lower().strip()
+
+        # Named dayparts, regardless of whether they match now.
+        if name in day_parts:
+            return True
+
+        # Numeric daypart ranges, e.g. 18-23 or 23-2.
+        match = re.fullmatch(r"\s*(\d{1,2})\s*-\s*(\d{1,2})\s*", name)
+
+        if match:
+            start, end = map(int, match.groups())
+            return start <= 23 and end <= 23
+
+        return False
+
+
+    @staticmethod
+    def is_temporal_date_name(name):
+        name = name.strip()
+
+        # Month names, including abbreviated names.
+        month_names = {
+            month.lower()
+            for month in calendar.month_name[1:]
+        } | {
+            month.lower()
+            for month in calendar.month_abbr[1:]
+        }
+
+        if name.lower() in month_names:
+            return True
+
+        # Check whether the name is recognized as any date or date
+        # range by the existing SlotReader date parser.
+        reference_year = 2000
+
+        for month in range(1, 13):
+            for day in range(1, calendar.monthrange(reference_year, month)[1] + 1):
+                candidate_date = datetime(reference_year, month, day)
+
+                if SlotReader._date_key_matches(name, candidate_date):
+                    return True
+
+        return False
+        
+    @staticmethod
+    def is_temporal_name(name, day_parts):
+        return (
+            AutoBumpAgent.is_temporal_date_name(name)
+            or AutoBumpAgent.is_daypart_name(name, day_parts)
+        )
+
+    @staticmethod
     def is_matching_daypart(name, day_parts, now):
 
         name = name.lower()
@@ -330,19 +384,6 @@ class AutoBumpAgent:
 
         day_parts = AutoBumpAgent.day_parts()
 
-        default_day_parts = {
-            "morning": {"start_hour": 6, "end_hour": 10},
-            "daytime": {"start_hour": 10, "end_hour": 18},
-            "prime": {"start_hour": 18, "end_hour": 23},
-            "late": {"start_hour": 23, "end_hour": 2},
-            "overnight": {"start_hour": 2, "end_hour": 6}
-        }
-
-        day_parts = {
-            **default_day_parts,
-            **day_parts
-        }
-
         AutoBumpAgent._l.debug(
             "Checking %s temporal overrides in %s; current time: %s",
             media_type,
@@ -412,10 +453,16 @@ class AutoBumpAgent:
         # date directories before considering root-level media.
         for _, path in date_matches:
             if path.is_dir():
-                candidates = AutoBumpAgent.get_bg_media_files(
-                    path, media_type
-                )
-
+                candidates = [
+                    candidate
+                    for candidate in AutoBumpAgent.get_bg_media_files(
+                        path, media_type
+                    )
+                    if not AutoBumpAgent.is_temporal_name(
+                        candidate.stem,
+                        day_parts
+                    )
+                ]
                 if candidates:
                     selected = random.choice(candidates)
 
@@ -487,11 +534,9 @@ class AutoBumpAgent:
                 path for path in AutoBumpAgent.get_bg_media_files(
                     base_dir, media_type
                 )
-                if AutoBumpAgent.get_temporal_date_match(
-                    path.stem, today
-                ) is None
-                and not AutoBumpAgent.is_matching_daypart(
-                    path.stem, day_parts, now
+                if not AutoBumpAgent.is_temporal_name(
+                    path.stem,
+                    day_parts
                 )
             ]
 
@@ -520,6 +565,26 @@ class AutoBumpAgent:
     @staticmethod
     def select_bg_media(value, media_type, scheduled_time=None):
         if media_type == "css":
+            if not value:
+                return None
+
+            # External URLs and absolute URL paths are not filesystem paths
+            if value.startswith(("http://", "https://", "/")):
+                return value
+
+            # Preserve explicitly supplied filesystem paths
+            if os.path.isfile(value):
+                return value
+
+            # Resolve relative CSS paths against the shared media root
+            media_root = AutoBumpAgent.get_bg_media_root()
+            media_path = media_root / value
+
+            # Use a configured individual CSS file directly
+            if media_path.is_file():
+                return str(media_path)
+
+            # Otherwise, treat the configured value as a directory
             base_dir = AutoBumpAgent.resolve_bg_media_directory(value)
 
             if not base_dir:
@@ -527,7 +592,7 @@ class AutoBumpAgent:
                     "Unable to resolve configured CSS media directory: %s",
                     value
                 )
-                return value
+                return None
 
             selected = AutoBumpAgent.select_temporal_override(
                 base_dir,
@@ -548,7 +613,7 @@ class AutoBumpAgent:
                 "No temporal CSS override found; using configured CSS: %s",
                 value
             )
-            return value
+            return None
 
         if not value:
             return None
@@ -652,12 +717,16 @@ class AutoBumpAgent:
         except ValueError:
             pass
 
-        # Bare filenames use the media-specific directory.
+        # A filename rather than a full path, use normal media directory.
         if not path.is_absolute():
+            if media_type == "css":
+                return AutoBumpAgent.static_url(
+                    f"bump/{value}"
+                )
+
             return AutoBumpAgent.static_url(
                 f"bump/{media_type}/{value}"
             )
-
         return value
 
     @staticmethod
