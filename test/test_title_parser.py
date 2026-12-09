@@ -265,3 +265,26 @@ class TestUppercaseWords:
 
     def test_without_custom_words_only_defaults_apply(self):
         assert TitleParser.parse_title("snl and the fbi") == "Snl And The FBI"
+
+
+class TestExtensionStripping:
+
+    def test_dot_in_title_without_extension_is_kept(self):
+        assert TitleParser.parse_title("Meet Me in St. Louis (1944)") == "Meet Me In St Louis"
+
+    def test_abbreviation_without_extension_is_kept(self):
+        assert TitleParser.parse_title("Dr. Strangelove") == "Dr Strangelove"
+
+    @pytest.mark.parametrize("filename,expected", [
+        ("show.name.whatever.mp4", "Show Name Whatever"),
+        ("show.name.whatever.MKV", "Show Name Whatever"),
+        ("Show.Name.S01E02.Episode.Title.mkv", "Show Name"),
+        ("show_name_s01e02.avi", "Show Name"),
+        ("Show.Name.1x05.webm", "Show Name"),
+        ("Show-Name-E03.mpg", "Show Name"),
+        ("Movie.Name.2019.m4v", "Movie Name 2019"),
+        ("Great.Movie.(1985).mov", "Great Movie"),
+        ("Meet Me in St. Louis (1944).mkv", "Meet Me In St Louis"),
+    ])
+    def test_dotted_filenames_with_extension_parse_as_before(self, filename, expected):
+        assert TitleParser.parse_title(filename) == expected

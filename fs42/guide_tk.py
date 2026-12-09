@@ -56,7 +56,7 @@ class GuideWindowConf:
 
         self.play_sound = False
         self.sound_to_play = None
-        self.normalize_titles = True
+        self.normalize_titles = StationManager().server_conf.get("normalize_titles", True)
 
         self.scroll_speed = 1.0
 

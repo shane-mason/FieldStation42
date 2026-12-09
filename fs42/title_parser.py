@@ -1,5 +1,7 @@
+import os
 import re
-from pathlib import Path
+
+from fs42.media_processor import MediaProcessor
 
 
 DEFAULT_UPPERCASE_WORDS = {
@@ -35,8 +37,9 @@ class TitleParser:
 
         filename = in_str.strip()
 
-        # Remove file extension
-        filename = Path(filename).stem
+        root, ext = os.path.splitext(filename)
+        if ext.lower().lstrip(".") in MediaProcessor.supported_formats:
+            filename = root
 
         # Additions to (not replacements of) the default uppercase word set
         upper_words = DEFAULT_UPPERCASE_WORDS
