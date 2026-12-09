@@ -12,7 +12,6 @@ import logging
 import time
 from python_mpv_jsonipc import MPV
 
-from fs42.guide_tk import guide_channel_runner, GuideCommands
 from fs42.autobump_agent import AutoBumpAgent
 
 from fs42.reception import (
@@ -177,21 +176,26 @@ class StationPlayer:
         if "start_mpv" in StationManager().server_conf:
             start_it = StationManager().server_conf["start_mpv"]
 
+        self.headless = StationManager().server_conf["headless"]
+
         if not mpv:
             self._l.info("Starting MPV instance")
             # command on client: mpv --input-ipc-server=runtime/mpv.socket --idle --force-window
 
-            # if not running on trixie
+            if self.headless:
+                display_opts = {"vo": "null", "audio_display": "no"}
+            else:
+                display_opts = {"fs": True, "force_window": True}
+
             self.mpv = MPV(
                 start_mpv=start_it,
                 ipc_socket="runtime/mpv.socket",
                 input_default_bindings=False,
-                fs=True,
                 idle=True,
-                force_window=True,
                 script_opts="osc-idlescreen=no",
                 hr_seek="yes",
                 image_display_duration="inf",
+                **display_opts,
             )
 
         self.station_config = station_config
@@ -251,6 +255,9 @@ class StationPlayer:
 
     def _start_parental_controls_overlay(self, network_name):
         self._close_parental_controls_overlay()
+
+        if self.headless:
+            return
 
         try:
             from fs42.overlay.parental_controls import run_parental_controls
@@ -451,6 +458,8 @@ class StationPlayer:
         # show the Now Playing overlay for an audio file
         import time
         self._close_now_playing()
+        if self.headless:
+            return
         # give a brief moment for cleanup
         time.sleep(0.1)
 
@@ -636,7 +645,7 @@ class StationPlayer:
                 self._l.info(f"Media type: {media_type}, Content type: {content_type}")
                 if media_type == 'audio' and content_type == 'feature':
                     self._show_now_playing(file_path)
-                elif media_type == 'video':
+                elif media_type == 'video' and not self.headless:
                     # Always close any existing overlay when a new video starts,
                     # then spawn a new one only if this video has an NFO sidecar.
                     self._close_now_playing()
@@ -881,6 +890,8 @@ class StationPlayer:
         pass
 
     def show_guide(self, guide_config):
+        from fs42.guide_tk import guide_channel_runner, GuideCommands
+
         # create the pipe to communicate with the guide channel
         queue = multiprocessing.Queue()
         guide_process = multiprocessing.Process(

@@ -156,6 +156,10 @@
       "type": "boolean",
       "description": "Start mpv automatically with the player."
     },
+    "headless": {
+      "type": "boolean",
+      "description": "Run without a display: mpv plays audio only and on-screen overlays are skipped."
+    },
     "video_seek_timeout": {
       "type": "integer",
       "minimum": 1,

@@ -31,6 +31,7 @@ DOCS_EXAMPLE = {
     "parental_controls_theme": "classic",
     "api_key": "correct-horse-battery-staple",
     "standby_image": "runtime/standby.png",
+    "headless": False,
     "title_uppercase_words": ["SNL", "TGIF"],
     "overlay_conf": {"overlay_effect": "drop_shadow", "overlay_text_color": [255, 255, 0, 255]},
 }
@@ -62,6 +63,7 @@ def test_valid_configs_pass(conf):
     ({"custom_holidays": {"xmas": "Dec 25th"}}, "custom_holidays.xmas"),
     ({"api_key": "  "}, "api_key: can't be blank"),
     ({"recall_last_channel": "yes"}, "recall_last_channel"),
+    ({"headless": "yes"}, "headless"),
     ({"title_uppercase_words": "SNL"}, "title_uppercase_words"),
     ({"title_uppercase_words": [""]}, "title_uppercase_words.0"),
     ({"title_uppercase_words": ["SNL", "S.N.L"]}, "title_uppercase_words.1: 'S.N.L' must be a single word"),
@@ -110,6 +112,14 @@ def test_loader_warns_about_unknown_keys(caplog):
 def test_standby_image_reaches_server_conf():
     manager = _load({"standby_image": "catalog/standby.png"})
     assert manager.server_conf["standby_image"] == "catalog/standby.png"
+
+
+def test_headless_defaults_off():
+    assert _load({}).server_conf["headless"] is False
+
+
+def test_headless_reaches_server_conf():
+    assert _load({"headless": True}).server_conf["headless"] is True
 
 
 def test_title_uppercase_words_reach_server_conf():

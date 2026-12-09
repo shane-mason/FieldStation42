@@ -98,6 +98,8 @@ def input_check():
                     except TypeError:
                         logging.getLogger("InputCheck").warning("Guide channel not configured")
                 case "ticker":
+                    if StationManager().server_conf["headless"]:
+                        return
                     message = q_message.get("message", None)
                     header = q_message.get("header", None)
                     style = q_message.get("style", None)
