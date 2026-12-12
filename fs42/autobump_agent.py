@@ -140,18 +140,15 @@ class AutoBumpAgent:
         )
 
     @staticmethod
-    def resolve_bg_media_directory(directory):
-        directory = Path(directory)
+    def resolve_bg_media_directory(directory, media_type=None):
+        media_root = AutoBumpAgent.get_bg_media_root()
+        candidates = [media_root / directory]
+        if media_type:
+            candidates.insert(0, media_root / media_type / directory)
 
-        # Absolute paths and paths relative to the working directory
-        if directory.is_dir():
-            return directory
-
-        # Paths relative to the appropriate static media directory
-        directory = AutoBumpAgent.get_bg_media_root() / directory
-
-        if directory.is_dir():
-            return directory
+        for candidate in candidates:
+            if candidate.is_dir():
+                return candidate
 
         return None
 
@@ -228,32 +225,9 @@ class AutoBumpAgent:
     @staticmethod
     def is_temporal_date_name(name):
         name = name.strip()
+        month_names = {month.lower() for month in calendar.month_name[1:]}
+        return name.lower() in month_names or SlotReader.is_date_key(name)
 
-        # Month names, including abbreviated names.
-        month_names = {
-            month.lower()
-            for month in calendar.month_name[1:]
-        } | {
-            month.lower()
-            for month in calendar.month_abbr[1:]
-        }
-
-        if name.lower() in month_names:
-            return True
-
-        # Check whether the name is recognized as any date or date
-        # range by the existing SlotReader date parser.
-        reference_year = 2000
-
-        for month in range(1, 13):
-            for day in range(1, calendar.monthrange(reference_year, month)[1] + 1):
-                candidate_date = datetime(reference_year, month, day)
-
-                if SlotReader._date_key_matches(name, candidate_date):
-                    return True
-
-        return False
-        
     @staticmethod
     def is_temporal_name(name, day_parts):
         return (
@@ -379,7 +353,7 @@ class AutoBumpAgent:
         if not base_dir.is_dir():
             return None
 
-        now=scheduled_time
+        now = scheduled_time or datetime.now()
         today = now.date()
 
         day_parts = AutoBumpAgent.day_parts()
@@ -388,7 +362,7 @@ class AutoBumpAgent:
             "Checking %s temporal overrides in %s; current time: %s",
             media_type,
             base_dir,
-            scheduled_time.strftime("%Y-%m-%d %H:%M")
+            now.strftime("%Y-%m-%d %H:%M")
         )
 
         date_matches = []
@@ -423,7 +397,6 @@ class AutoBumpAgent:
             [path.name for _, path in date_matches]
         )
 
-        # First, check all date matches for exact files and daypart matches.
         for _, path in date_matches:
             if path.is_file():
                 AutoBumpAgent._l.debug(
@@ -449,9 +422,6 @@ class AutoBumpAgent:
                 )
                 return selected
 
-        # No date-specific daypart match, try random media from matching
-        # date directories before considering root-level media.
-        for _, path in date_matches:
             if path.is_dir():
                 candidates = [
                     candidate
@@ -626,20 +596,18 @@ class AutoBumpAgent:
         if os.path.isfile(value):
             return value
 
-        # Resolve relative paths against the shared media root
         media_root = AutoBumpAgent.get_bg_media_root()
-        media_path = media_root / value
 
-        # Use a configured individual file directly.
-        if media_path.is_file():
-            return str(media_path)
+        for media_path in (media_root / media_type / value, media_root / value):
+            if media_path.is_file():
+                return str(media_path)
 
         # Otherwise, treat the configured value as a directory.
-        base_dir = AutoBumpAgent.resolve_bg_media_directory(value)
+        base_dir = AutoBumpAgent.resolve_bg_media_directory(value, media_type)
 
         if not base_dir:
             AutoBumpAgent._l.warning(
-                "Unable to resolve configured %s media directory: %s. Using configured value.",
+                "Configured %s media not found: %s",
                 media_type,
                 value
             )
@@ -701,18 +669,13 @@ class AutoBumpAgent:
         if value.startswith(("http://", "https://", "/")):
             return value
 
-        static_root = (
-            Path("fs42") / "fs42_server" / "static"
-        ).resolve()
+        static_root = os.path.abspath(os.path.join("fs42", "fs42_server", "static"))
 
         path = Path(value)
 
-        # Resolve relative paths so paths that already include
-        # fs42/fs42_server/static aren't prefixed a second time.
-        resolved_path = path.resolve()
-
+        # abspath rather than resolve: symlinks inside static/ must keep their static/ location
         try:
-            relative = resolved_path.relative_to(static_root)
+            relative = Path(os.path.abspath(value)).relative_to(static_root)
             return AutoBumpAgent.static_url(relative.as_posix())
         except ValueError:
             pass
@@ -788,36 +751,14 @@ class AutoBumpAgent:
         if os.path.exists(bg_video):
             return bg_video
 
-        # bare filenames served from static/bump
-        video_path = os.path.join("fs42", "fs42_server", "static", "bump", str(bg_video))
-        if os.path.exists(video_path):
-            return video_path
-
-        # legacy support:
-        # bare filenames served from static/bump/video, similar to bg_music
-        video_path = os.path.join("fs42", "fs42_server", "static", "bump", "video", str(bg_video))
-        if os.path.exists(video_path):
-            return video_path
+        for video_path in (
+            os.path.join("fs42", "fs42_server", "static", "bump", "video", str(bg_video)),
+            os.path.join("fs42", "fs42_server", "static", "bump", str(bg_video)),
+        ):
+            if os.path.exists(video_path):
+                return video_path
 
         return None
-
-    @staticmethod
-    def resolve_bg_video_url(bg_video):
-        if str(bg_video).startswith("http"):
-            return bg_video
-
-        # absolute URLs served from this FS42 instance can pass through
-        if str(bg_video).startswith("/"):
-            return bg_video
-
-        # legacy filenames are served from static/bump/video
-        legacy_video_path = os.path.join("fs42", "fs42_server", "static", "bump", "video", str(bg_video))
-
-        if os.path.exists(legacy_video_path):
-            return AutoBumpAgent.static_url(f"bump/video/{bg_video}")
-
-        # bare filenames are served from static/bump
-        return AutoBumpAgent.static_url(f"bump/{bg_video}")
 
     @staticmethod
     def generate_bump_query(config: dict, scheduled_time=None) -> str:

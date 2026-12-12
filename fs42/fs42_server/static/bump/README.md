@@ -129,6 +129,63 @@ For autobump system integration:
 }
 ```
 
+## Date and Daypart Selection
+
+In an `autobump` or `off_air_autobump` config, `bg_music`, `bg_video` and `css` can name a folder instead of a file. FieldStation42 then picks a file from that folder based on the date and time each bump is scheduled for.
+
+```json
+{
+    "title": "FIELDSTATION42",
+    "variation": "retro",
+    "bg_music": "holiday",
+    "css": "holiday"
+}
+```
+
+### Where folders live
+
+| Setting | Looked for in |
+|---------|---------------|
+| `bg_music` | `static/bump/music/<name>/`, then `static/bump/<name>/` |
+| `bg_video` | `static/bump/video/<name>/`, then `static/bump/<name>/` |
+| `css` | `static/bump/<name>/` |
+
+A folder directly in `static/bump/` can be shared by all three settings: files are picked by extension (`.mp3`, `.ogg`, `.wav`, `.m4a`, `.flac`, `.aac` for music, `.webm` for video, `.css` for CSS). Folders must be inside `static/bump/`. To use media stored elsewhere, symlink it into `static/bump/` and turn on `follow_static_symlinks` in the main config.
+
+### Naming files and subfolders
+
+Inside the folder, a file (by its name without the extension) or a subfolder can be named for:
+
+- **An exact date:** `December 25`
+- **A date range:** `November 27 - December 3`, or one that crosses the new year: `December 26 - January 2`
+- **A month:** `December` (full month names only)
+- **A daypart:** a name from `day_parts` in the main config (`morning`, `daytime`, `prime`, `late`, `overnight` by default), or an hour range such as `18-23` or `23-2`
+
+### How a file is picked
+
+1. **Date matches:** an exact date beats a date range, and a date range beats a month. A range longer than the current month ranks below the month. The best match wins:
+   - a matching file is used as-is
+   - in a matching subfolder, a daypart file or folder for the current time is used first, otherwise a random file whose name isn't a date or daypart
+2. **Daypart matches:** if no date match supplies a file, a daypart file or subfolder at the top of the folder that matches the current time.
+3. **Anything else:** for music and video, a random top-level file whose name isn't a date, month or daypart. For CSS, no stylesheet is added and the bump uses its `variation` styling.
+
+Example:
+
+```
+static/bump/holiday/
+├── December 25.mp3            # Christmas Day only
+├── December 25.css
+├── November 27 - December 3.css
+├── December/                  # the rest of December
+│   ├── prime.css              # 18:00-23:00
+│   ├── xmastheme1.mp3
+│   └── xmastheme2.mp3
+├── morning.css                # mornings, unless a date above has its own CSS
+└── theme.mp3                  # every other day
+```
+
+Files are picked when the schedule is built, so changes to the folder show up in newly built schedules.
+
 ## Color Encoding for URLs
 
 Hex colors must be URL-encoded:
