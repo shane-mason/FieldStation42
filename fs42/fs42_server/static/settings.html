@@ -467,6 +467,7 @@
                     field('Video start timeout (seconds)', 'video_seek_timeout', textInput(conf, 'video_seek_timeout', { type: 'number', min: 1, step: 1, placeholder: '10' }))),
                 el('div', { class: 'sv-row' },
                     checkbox(conf, 'start_mpv', 'Start mpv with the player', true),
+                    checkbox(conf, 'headless', 'Headless (no display, audio only)', false),
                     checkbox(conf, 'follow_static_symlinks', 'Follow symlinks in static folders', false)));
         }
 
