@@ -585,9 +585,9 @@ class LiquidSchedule:
                 # we are offair, so set onair off
                 onair_flag = False
 
-                # make it for one hour.
-                # TODO: handle when it starts at half hour - just go to next hour (not always one hour)
-                next_mark = (current_mark + datetime.timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+                # run to the next hour mark, keeping any schedule offset
+                offset = datetime.timedelta(minutes=self.conf.get("schedule_offset", 0))
+                next_mark = (current_mark - offset + datetime.timedelta(hours=1)).replace(minute=0, second=0, microsecond=0) + offset
 
                 if candidate is None and "off_air_autobump" in self.conf:
                     off_air_seconds = (next_mark - current_mark).total_seconds()
