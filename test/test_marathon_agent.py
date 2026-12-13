@@ -1,3 +1,4 @@
+import unittest
 import datetime
 
 from fs42.config_processor import ConfigProcessor
@@ -37,3 +38,15 @@ def test_follow_on_hours_repeat_the_slot_without_retriggering():
     buffer = MarathonAgent.fill_marathon(slot)
     assert buffer == [{"tags": "drama", "start_bump": "intro"}] * 2
     assert not any(MarathonAgent.detect_marathon(s, MONDAY_8PM) for s in buffer)
+
+
+class TestMarathonType(unittest.TestCase):
+    def test_missing_type_is_standard(self):
+        self.assertEqual(MarathonAgent.marathon_type({"marathon": {"count": 3}}), "standard")
+
+    def test_repeat_type(self):
+        self.assertEqual(MarathonAgent.marathon_type({"marathon": {"count": 3, "type": "repeat"}}), "repeat")
+
+    def test_unknown_type_warns_and_falls_back_to_standard(self):
+        with self.assertLogs("MARATHONAGENT", level="WARNING"):
+            self.assertEqual(MarathonAgent.marathon_type({"marathon": {"count": 3, "type": "rerun"}}), "standard")

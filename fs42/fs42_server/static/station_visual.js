@@ -136,7 +136,8 @@
         sequenceEnd: 'Where in the episode list to stop, as a fraction: 1 is the last episode. After the end it starts over from the start value.',
         marathon: 'Sometimes replaces this hour with episodes back to back for several hours.',
         marathonChance: 'How likely the marathon is each time this hour comes up, from 0 (never) to 1 (always).',
-        marathonHours: 'How many hours the marathon fills, starting at this hour.',
+        marathonPlays: 'How many items play back to back, starting at this hour. Two-hour movies with 5 plays fill 10 hours.',
+        marathonType: 'Standard picks a new title for each play. Repeat picks one title and plays it every time.',
         marathonWhen: 'Optional date window, like October 15 - October 31. Outside it, the marathon never happens.',
     };
 
@@ -1467,7 +1468,8 @@
                 marathonToggle,
                 marathonOn ? el('div', { class: 'sv-grid' },
                     field('Chance', numberInput(slot.marathon, 'chance', { min: 0, max: 1 }), HELP.marathonChance),
-                    field('Hours', numberInput(slot.marathon, 'count', { integer: true, min: 1 }), HELP.marathonHours),
+                    field('Plays', numberInput(slot.marathon, 'count', { integer: true, min: 1 }), HELP.marathonPlays),
+                    field('Type', selectInput(slot.marathon, 'type', ['repeat'], { emptyLabel: 'standard (default)' }), HELP.marathonType),
                     field('Only during', textInput(slot.marathon, 'hint', { placeholder: 'e.g. October 15 - October 31' }), HELP.marathonWhen)) : null));
     }
 

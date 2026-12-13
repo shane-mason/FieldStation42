@@ -431,7 +431,9 @@ Trigger probabilistic multi-episode marathons:
 
 Marathon object contains:
 - `chance`: Probability (0.0 to 1.0) of marathon occurring
-- `count`: Number of episodes to play consecutively
+- `count`: Number of plays. The slot continues for that many items back to back, so 30-minute shows with `count: 5` run 2.5 hours and 2-hour movies run 10 hours
+- `type` (optional): `standard` (default) picks a new title for each play; `repeat` picks one title and plays it `count` times
+- `hint` (optional): Restrict the marathon to a date window, using the same formats as scheduling hints
 
 Example:
 ```json
@@ -445,6 +447,20 @@ Example:
 ```
 
 This has a 50% chance of playing 6 consecutive episodes.
+
+Repeat example:
+```json
+{
+  "tags": "movies",
+  "marathon": {
+    "chance": 1.0,
+    "count": 12,
+    "type": "repeat"
+  }
+}
+```
+
+This picks one movie and plays it 12 times in a row. On a sequence slot, a repeat marathon plays the next episode `count` times and advances the sequence once. Clip shows can't repeat a single title and run as a standard marathon.
 
 **Processing:** Marathons are detected and executed by `MarathonAgent` during schedule building.
 

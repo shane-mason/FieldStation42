@@ -4,6 +4,18 @@ from fs42.schedule_hint import hint_klass_matcher
 
 class MarathonAgent:
     _l = logging.getLogger("MARATHONAGENT")
+    TYPES = ("standard", "repeat")
+
+    @staticmethod
+    def marathon_type(slot: dict):
+        m_type = slot.get("marathon", {}).get("type", "standard")
+        if m_type not in MarathonAgent.TYPES:
+            MarathonAgent._l.warning(
+                f"Marathon type '{m_type}' is not one of {', '.join(MarathonAgent.TYPES)} "
+                "and will be treated as 'standard'"
+            )
+            return "standard"
+        return m_type
 
     @staticmethod
     def detect_marathon(slot: dict, when):

@@ -851,7 +851,13 @@
             "count": {
               "type": "integer",
               "minimum": 1,
-              "description": "Number of episodes in marathon"
+              "description": "Number of plays in the marathon"
+            },
+            "type": {
+              "type": "string",
+              "enum": ["standard", "repeat"],
+              "default": "standard",
+              "description": "standard picks a new title for each play; repeat picks one title and plays it count times"
             }
           },
           "required": ["chance", "count"]

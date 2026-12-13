@@ -137,14 +137,16 @@ class LiquidSchedule:
             limit = limit[tag_index] if tag_index is not None and 0 <= tag_index < len(limit) else None
         return float(limit) * 60 if limit is not None else None
 
-    def _fill(self, slot_config, tag_str, current_mark, tag_index=None, exclusion_index=None, first_in_slot=True, max_allocation=None, sequence_entry=None, min_duration_floor=None) -> LiquidBlock:
+    def _fill(self, slot_config, tag_str, current_mark, tag_index=None, exclusion_index=None, first_in_slot=True, max_allocation=None, sequence_entry=None, min_duration_floor=None, pinned_entry=None) -> LiquidBlock:
         seq_key = None
         candidate = None
         new_block = None
         next_mark = None
         candidate_break_info = {}
+        if pinned_entry is not None:
+            candidate = pinned_entry
         # see if this is a series with a sequence defined
-        if "sequence" in slot_config:
+        elif "sequence" in slot_config:
             seq_name = self._get_sequence_name(slot_config, tag_index)
 
             if "min_duration" in slot_config or "max_duration" in slot_config:
@@ -509,6 +511,7 @@ class LiquidSchedule:
             current_mark = datetime.datetime.now()
 
         forward_buffer = []
+        pinned_entry = None
 
         # build exclusion index from sibling channels that share the same content_dir
         exclusion_index = self._build_exclusion_index(start_time, end_target)
@@ -530,6 +533,7 @@ class LiquidSchedule:
 
             if not len(forward_buffer):
                 slot_config, this_slot_number = SlotReader.get_slot(self.conf, current_mark)
+                pinned_entry = None
             else:
                 slot_config = forward_buffer.pop(0)
 
@@ -549,13 +553,15 @@ class LiquidSchedule:
                 onair_flag = True
                 
                 
+                pin_this_fill = False
                 if MarathonAgent.detect_marathon(slot_config, current_mark):
                     forward_buffer = MarathonAgent.fill_marathon(slot_config)
+                    pin_this_fill = MarathonAgent.marathon_type(slot_config) == "repeat"
 
                 if tag_str not in self.conf["clip_shows"]:
                     #print("not clip show")
                     try:
-                        new_block, next_mark, schedule_increment = self._fill(slot_config, tag_str, current_mark, tag_index=tag_index, exclusion_index=exclusion_index, first_in_slot=first_in_slot)
+                        new_block, next_mark, schedule_increment = self._fill(slot_config, tag_str, current_mark, tag_index=tag_index, exclusion_index=exclusion_index, first_in_slot=first_in_slot, pinned_entry=pinned_entry)
                     except ClipShowKickBack as e:
                         new_block, next_mark = self._clip_fill(e.clip_tag, current_mark, slot_config)
                     except MatchingContentNotFound as e:
@@ -571,6 +577,9 @@ class LiquidSchedule:
                 else:
                     #print("is clip show")
                     new_block, next_mark = self._clip_fill(tag_str, current_mark, slot_config)
+
+                if pin_this_fill and new_block and new_block.content and not isinstance(new_block.content, list):
+                    pinned_entry = new_block.content
 
             else:
                 # we are offair, but assume no sign_off video this slot
@@ -635,7 +644,7 @@ class LiquidSchedule:
 
                     # Sequences must use their next episode only.
 
-                    if "sequence" in fill_slot_config:
+                    if "sequence" in fill_slot_config and pinned_entry is None:
 
                         seq_name = self._get_sequence_name(
                             fill_slot_config,
@@ -663,7 +672,8 @@ class LiquidSchedule:
                             first_in_slot=False,
                             max_allocation=remaining,
                             sequence_entry=sequence_entry,
-                            min_duration_floor=min_duration_floor
+                            min_duration_floor=min_duration_floor,
+                            pinned_entry=pinned_entry
                         )
 
                     except (MatchingContentNotFound, ClipShowKickBack):
