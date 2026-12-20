@@ -166,6 +166,15 @@ body {
     display: block;
 }
 
+.no-image.card {
+    color: var(--ppv-title-color);
+    border: 3px solid var(--ppv-banner-border);
+    padding: 40px 60px;
+    max-width: 90%;
+    overflow-wrap: anywhere;
+    text-shadow: none;
+}
+
 /* ============================================
    INFO BANNER (Thin bottom banner)
    ============================================ */

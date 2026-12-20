@@ -32,7 +32,10 @@ class PPVViewer {
             ...config
         };
 
-        this.contents = [];
+        this.topContents = [];
+        this.categories = [];
+        this.openCategory = null;
+        this.ring = [];
         this.currentIndex = 0;
         this.slideshowTimer = null;
         this.slideDirection = 'up'; // Track slide direction: 'up' or 'down'
@@ -84,15 +87,15 @@ class PPVViewer {
 
             const response = await window.fs42Api.get(apiUrl);
 
-            // Store contents
-            this.contents = response.contents || [];
+            this.topContents = response.contents || [];
+            this.categories = response.categories || [];
+            this.ring = this.buildTopRing();
 
             // Hide loading overlay
             this.loadingOverlay.classList.add('hidden');
 
-            // Show first slide
-            if (this.contents.length > 0) {
-                this.showSlide(0);
+            if (this.ring.length > 0) {
+                this.showSlide(this.firstAutoIndex());
             } else {
                 this.showError('No content available');
             }
@@ -102,14 +105,52 @@ class PPVViewer {
         }
     }
 
+    buildTopRing() {
+        return [
+            ...this.topContents.map(content => ({ type: 'movie', content })),
+            ...this.categories.map(category => ({ type: 'category', category })),
+        ];
+    }
+
+    buildCategoryRing(contents) {
+        return [
+            ...contents.map(content => ({ type: 'movie', content })),
+            { type: 'back' },
+        ];
+    }
+
+    autoType() {
+        return this.ring.some(entry => entry.type === 'movie') ? 'movie' : 'category';
+    }
+
+    firstAutoIndex() {
+        return Math.max(0, this.ring.findIndex(entry => entry.type === this.autoType()));
+    }
+
     showSlide(index) {
-        if (index < 0 || index >= this.contents.length) return;
+        if (index < 0 || index >= this.ring.length) return;
 
         this.currentIndex = index;
-        const content = this.contents[index];
+        const entry = this.ring[index];
 
-        // Update slide counter
-        this.slideCounter.textContent = `${index + 1}/${this.contents.length}`;
+        this.slideCounter.textContent = `${index + 1}/${this.ring.length}`;
+
+        if (entry.type === 'category') {
+            const count = entry.category.content_count;
+            this.showCard(entry.category.name, 'CATEGORY', `${count} ${count === 1 ? 'title' : 'titles'}`, 'Press ENTER to browse');
+            return;
+        }
+        if (entry.type === 'back') {
+            this.showCard('◀ BACK', 'Back to all titles', this.openCategory || '', 'Press ENTER to return');
+            return;
+        }
+
+        const content = entry.content;
+        if (this.noImage.classList.contains('card')) {
+            this.noImage.classList.remove('card');
+            this.noImage.textContent = 'NO PREVIEW AVAILABLE';
+            if (content.has_image) this.noImage.classList.remove('visible');
+        }
 
         // Update text content
         this.contentTitle.textContent = content.nfo?.title || content.filename;
@@ -125,6 +166,8 @@ class PPVViewer {
             this.currentImage.classList.add(slideOutClass);
 
             setTimeout(() => {
+                if (this.ring[this.currentIndex] !== entry) return;
+
                 // Reset all transition classes
                 this.currentImage.classList.remove('visible', 'slide-out-up', 'slide-out-down', 'slide-in-up', 'slide-in-down');
 
@@ -159,6 +202,17 @@ class PPVViewer {
         }
     }
 
+    showCard(cardText, title, details, description) {
+        this.contentTitle.textContent = title;
+        this.contentDetails.textContent = details;
+        this.contentDescription.textContent = description;
+
+        this.currentImage.classList.remove('visible', 'slide-out-up', 'slide-out-down', 'slide-in-up', 'slide-in-down');
+        this.currentImage.style.display = 'none';
+        this.noImage.textContent = cardText;
+        this.noImage.classList.add('card', 'visible');
+    }
+
     startSlideshow() {
         // Clear any existing timer
         if (this.slideshowTimer) {
@@ -167,7 +221,7 @@ class PPVViewer {
 
         // Auto-advance every 10 seconds (or configured duration)
         this.slideshowTimer = setInterval(() => {
-            this.nextSlide();
+            this.autoAdvance();
         }, this.config.slideDuration);
     }
 
@@ -178,17 +232,30 @@ class PPVViewer {
         }
     }
 
+    autoAdvance() {
+        if (this.ring.length === 0) return;
+        const type = this.autoType();
+        for (let step = 1; step <= this.ring.length; step++) {
+            const index = (this.currentIndex + step) % this.ring.length;
+            if (this.ring[index].type === type) {
+                this.slideDirection = 'up';
+                this.showSlide(index);
+                return;
+            }
+        }
+    }
+
     nextSlide() {
-        if (this.contents.length === 0) return;
+        if (this.ring.length === 0) return;
         this.slideDirection = 'up'; // Moving to next slides up
-        const nextIndex = (this.currentIndex + 1) % this.contents.length;
+        const nextIndex = (this.currentIndex + 1) % this.ring.length;
         this.showSlide(nextIndex);
     }
 
     previousSlide() {
-        if (this.contents.length === 0) return;
+        if (this.ring.length === 0) return;
         this.slideDirection = 'down'; // Moving to previous slides down
-        const prevIndex = (this.currentIndex - 1 + this.contents.length) % this.contents.length;
+        const prevIndex = (this.currentIndex - 1 + this.ring.length) % this.ring.length;
         this.showSlide(prevIndex);
     }
 
@@ -230,10 +297,19 @@ class PPVViewer {
     }
 
     async confirmSelection() {
-        if (this.contents.length === 0) return;
+        const entry = this.ring[this.currentIndex];
+        if (!entry) return;
 
-        const selectedContent = this.contents[this.currentIndex];
-        if (!selectedContent) return;
+        if (entry.type === 'category') {
+            await this.openCategoryEntry(entry.category);
+            return;
+        }
+        if (entry.type === 'back') {
+            this.closeCategory();
+            return;
+        }
+
+        const selectedContent = entry.content;
 
         console.log('Content selected:', selectedContent);
 
@@ -260,6 +336,31 @@ class PPVViewer {
             // Resume slideshow on error
             this.startSlideshow();
         }
+    }
+
+    async openCategoryEntry(category) {
+        try {
+            const response = await window.fs42Api.get(
+                `ppv/${this.config.channelNumber}?category=${encodeURIComponent(category.name)}`
+            );
+            this.openCategory = category.name;
+            this.ring = this.buildCategoryRing(response.contents || []);
+            this.slideDirection = 'up';
+            this.showSlide(0);
+            this.startSlideshow();
+        } catch (error) {
+            console.error('Error loading category:', error);
+        }
+    }
+
+    closeCategory() {
+        const name = this.openCategory;
+        this.openCategory = null;
+        this.ring = this.buildTopRing();
+        const index = this.ring.findIndex(entry => entry.type === 'category' && entry.category.name === name);
+        this.slideDirection = 'down';
+        this.showSlide(index >= 0 ? index : this.firstAutoIndex());
+        this.startSlideshow();
     }
 
     applyConfiguration() {
