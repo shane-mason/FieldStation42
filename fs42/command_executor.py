@@ -1,6 +1,13 @@
+import logging
 import subprocess
 import shlex
 import time
+
+from fs42.station_manager import StationManager
+from fs42.station_player import PlayerOutcome, PlayerState, StationPlayer, update_status_socket
+
+logger = logging.getLogger("CommandExecutor")
+
 
 class CommandExecutor:
     def __init__(self, command_str):
@@ -29,23 +36,44 @@ class CommandExecutor:
         else:
             return "running"
 
+
+def shutdown_executable(channel_conf, process):
+    if "executable_shutdown" in channel_conf:
+        try:
+            CommandExecutor(channel_conf["executable_shutdown"]).start()
+            return
+        except RuntimeError as e:
+            logger.error(f"Shutdown command failed, terminating the app instead: {e}")
+    process.stop()
+
+
 def execute_command(channel_conf, input_check_fn):
+    network_name = channel_conf["network_name"]
     process = CommandExecutor(channel_conf["executable_command"])
-    process.start()
-    keep_going = True
-    while keep_going:
+    try:
+        process.start()
+    except RuntimeError as e:
+        logger.error(f"Could not start the app for {network_name}: {e}")
+        return PlayerOutcome(PlayerState.FAILED)
+
+    update_status_socket(
+        "playing",
+        network_name,
+        channel_conf["channel_number"],
+        network_name,
+        timestamp=StationManager().server_conf["date_time_format"],
+        content_type="executable",
+    )
+
+    exit_logged = False
+    while True:
         time.sleep(0.05)
         response = input_check_fn()
-        if response:
-            print("Executable got shutdown command")
-            keep_going = False
-            if "executable_shutdown" in channel_conf:
-                shutdown_process = CommandExecutor(channel_conf["executable_shutdown"])
-                shutdown_process.start()
-            else:
-                process.stop()
+        if response and not StationPlayer.is_non_interrupting(response):
+            logger.info(f"Leaving {network_name}, shutting down the app")
+            shutdown_executable(channel_conf, process)
             return response
-        elif process.get_status() != "running":
-            print("Executable not running")
-            keep_going = False
 
+        if not exit_logged and process.get_status() != "running":
+            logger.info(f"The app for {network_name} exited, waiting for a channel change")
+            exit_logged = True
