@@ -15,17 +15,37 @@ Control your FieldStation42 server with any IR remote using Flirc USB or customi
    sudo apt install flirc
    ```
 
-3. **Program your remote** using the Flirc GUI:
-   - Numbers **0-9** → Map to keyboard numbers `0-9`
-   - **Home/Guide** → Map to `Home` key
-   - **Volume Up** → Map to `Right Arrow` key  
-   - **Volume Down** → Map to `Left Arrow` key
-   - **Channel Up** → Map to `Up Arrow` key
-   - **Channel Down** → Map to `Down Arrow` key
-   - **Power/Stop** → Map to `End` key
-   - **Direction pad Up / Down** → Map to `Page Up` / `Page Down` (move up/down in the interactive guide and PPV)
-   - **Direction pad Left / Right** → Map to `[` / `]` (move left/right in the interactive guide)
-   - **OK/Select** → Map to `Enter` key
+3. **Program your remote** using the Flirc GUI. Pick one of the two schemes below.
+
+   **Standard scheme (recommended for new setups).** The arrows and OK work like a normal TV remote, so they also work inside apps on executable channels (for example VacuumTube):
+   - Numbers **0-9** → keyboard numbers `0-9`
+   - **Home/Guide** → `Home`
+   - **Direction pad Up / Down / Left / Right** → `Up` / `Down` / `Left` / `Right` arrows
+   - **OK/Select** → `Enter`
+   - **Back** → `Esc` or `Backspace` (passed to apps, FS42 ignores it)
+   - **Channel Up / Down** → `Page Up` / `Page Down`
+   - **Volume Up / Down / Mute** → the media keys `Volume Up` / `Volume Down` / `Mute`
+   - **Last/Recall** → `F1`
+   - **Power/Stop** → `End`
+
+   Then, from your FieldStation42 folder, turn the scheme on and restart the remote controller:
+   ```bash
+   cp docs/examples/remote_controller_standard.json runtime/remote_controller.json
+   systemctl --user restart fs42-remote-controller
+   ```
+
+   **Classic scheme.** The original FS42 layout. If your remote is already set up this way, you don't need to change anything:
+   - Numbers **0-9** → keyboard numbers `0-9`
+   - **Home/Guide** → `Home`
+   - **Volume Up / Down** → `Right Arrow` / `Left Arrow`
+   - **Channel Up / Down** → `Up Arrow` / `Down Arrow`
+   - **Last/Recall** → `Backspace`
+   - **Power/Stop** → `End`
+   - **Direction pad Up / Down** → `Page Up` / `Page Down` (move up/down in the interactive guide and PPV)
+   - **Direction pad Left / Right** → `[` / `]` (move left/right in the interactive guide)
+   - **OK/Select** → `Enter`
+
+   With the classic scheme, apps on executable channels see the arrow keys as well, so pressing up or down inside an app also changes the channel.
 
 4. **Plug Flirc** into your Raspberry Pi and you're done!
 
@@ -40,47 +60,27 @@ sudo python3 remote_controller.py
 
 ## ⚙️ Customize Key Mappings
 
-Don't have Flirc? Want different keys? Easy! Just edit the `KEY_MAPPINGS` section at the top of `remote_controller.py`:
+Don't have Flirc? Want different keys? Put your mappings in `runtime/remote_controller.json` and restart the remote controller. Each entry maps a function to a key name:
 
-```python
-KEY_MAPPINGS = {
-    'show_guide': 'home',        # Show program guide
-    'volume_up': 'right',        # Increase volume
-    'volume_down': 'left',       # Decrease volume  
-    'channel_up': 'up',          # Next channel
-    'channel_down': 'down',      # Previous channel
-    'power_stop': 'end',         # Stop player
-    'exit': 'esc',               # Exit remote controller
+```json
+{
+  "key_mappings": {
+    "show_guide": "g",
+    "channel_up": "w",
+    "channel_down": "s",
+    "volume_up": "pageup",
+    "volume_down": "pagedown",
+    "power_stop": "space",
+    "exit": "q"
+  }
 }
 ```
 
-### Example Customizations
+- A function you leave out keeps its classic key, unless your file already uses that key for something else.
+- Set a function to `null` to turn it off. The standard scheme does this for `exit`, so Esc can be used as Back in apps.
+- `docs/examples/remote_controller_standard.json` lists every function and is a good starting point.
 
-**Use spacebar for power, letters for navigation:**
-```python
-KEY_MAPPINGS = {
-    'show_guide': 'g',           # Press 'G' for guide
-    'volume_up': 'pageup',       # Page Up for volume up
-    'volume_down': 'pagedown',   # Page Down for volume down
-    'channel_up': 'w',           # 'W' for channel up
-    'channel_down': 's',         # 'S' for channel down
-    'power_stop': 'space',       # Spacebar to stop
-    'exit': 'q',                 # 'Q' to quit
-}
-```
-
-**Use function keys:**
-```python
-KEY_MAPPINGS = {
-    'show_guide': 'f1',          # F1 for guide
-    'volume_up': 'f2',           # F2 for volume up
-    'volume_down': 'f3',         # F3 for volume down
-    'channel_up': 'f4',          # F4 for channel up
-    'channel_down': 'f5',        # F5 for channel down  
-    'power_stop': 'f12',         # F12 to stop
-    'exit': 'esc',               # ESC to quit
-}
-```
+The same file can also set `use_systemctl` and `systemctl_to_toggle`, which control what the power button does.
 
 ### Available Key Names
 - **Letters**: `a` through `z`
@@ -142,23 +142,31 @@ FS42_HOST=192.168.1.100 FS42_INPUT_DEVICE=1 sudo python3 remote_controller.py
 
 ## 📺 Remote Functions
 
-| Function | Default Key | Description |
-|----------|-------------|-------------|
-| **Numbers 0-9** | `0-9` | Channel selection (always works) |
-| **Show Guide** | `Home` | Display program guide |
-| **Volume Up** | `Right Arrow` | Increase volume by 5% |
-| **Volume Down** | `Left Arrow` | Decrease volume by 5% |
-| **Channel Up** | `Up Arrow` | Next channel |
-| **Channel Down** | `Down Arrow` | Previous channel |
-| **Power/Stop** | `End` | Stop the player |
-| **Navigation Up** (`navigation_up`) | `Page Up` | Move up in the interactive guide / next item in PPV |
-| **Navigation Down** (`navigation_down`) | `Page Down` | Move down in the interactive guide / previous item in PPV |
-| **Navigation Left** (`navigation_left`) | `[` | Move left in the interactive guide (stops at the current time) |
-| **Navigation Right** (`navigation_right`) | `]` | Move right in the interactive guide (up to 24 hours ahead) |
-| **Confirm** (`confirm`) | `Enter` | Tune to the highlighted channel in the guide / play in PPV |
-| **Exit** | `Esc` | Exit remote controller |
+| Function | Classic Key | Standard Key | Description |
+|----------|-------------|--------------|-------------|
+| **Numbers 0-9** | `0-9` | `0-9` | Channel selection (always works) |
+| **Show Guide** (`show_guide`) | `Home` | `Home` | Display program guide |
+| **Volume Up** (`volume_up`) | `Right Arrow` | `Volume Up` | Increase volume by 2% |
+| **Volume Down** (`volume_down`) | `Left Arrow` | `Volume Down` | Decrease volume by 2% |
+| **Mute** (`mute`) | `m` | `Mute` | Mute/unmute |
+| **Channel Up** (`channel_up`) | `Up Arrow` | `Page Up` | Next channel |
+| **Channel Down** (`channel_down`) | `Down Arrow` | `Page Down` | Previous channel |
+| **Last Channel** (`last_channel`) | `Backspace` | `F1` | Go back to the previous channel |
+| **Power/Stop** (`power_stop`) | `End` | `End` | Stop the player |
+| **Navigation Up** (`navigation_up`) | `Page Up` | `Up Arrow` | Move up in the interactive guide / next item in PPV |
+| **Navigation Down** (`navigation_down`) | `Page Down` | `Down Arrow` | Move down in the interactive guide / previous item in PPV |
+| **Navigation Left** (`navigation_left`) | `[` | `Left Arrow` | Move left in the interactive guide (stops at the current time) |
+| **Navigation Right** (`navigation_right`) | `]` | `Right Arrow` | Move right in the interactive guide (up to 24 hours ahead) |
+| **Confirm** (`confirm`) | `Enter` | `Enter` | Tune to the highlighted channel in the guide / play in PPV |
+| **Subtitles / Audio** (`toggle_subtitles`, `cycle_subtitles`, `cycle_audio`) | `v` / `j` / `a` | `v` / `j` / `a` | Toggle subtitles, cycle subtitle tracks, cycle audio tracks |
+| **Exit** (`exit`) | `Esc` | (off) | Exit remote controller |
 
 The navigation keys only do something on web channels that listen for them: the interactive guide and PPV. They're sent to the server as `POST /player/web/key/{PageUp|PageDown|NavLeft|NavRight|Enter}`.
+
+### Executable Channels
+On an executable channel, the app gets your remote's key presses directly, and FS42 ignores the navigation keys. Channel, volume, guide, last channel and power still work as usual. With the standard scheme, the app can use the arrows, OK and Back.
+
+If you run the controller with `-d all`, it takes exclusive control of every input device, so apps don't get any keys. Use the default Flirc device (or `-d flirc`) if you use executable channels.
 
 ### Channel Selection
 - Press **1** → Wait 1 second → Switch to channel 1

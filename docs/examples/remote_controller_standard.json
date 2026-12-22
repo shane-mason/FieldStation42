@@ -1,0 +1,21 @@
+{
+  "key_mappings": {
+    "show_guide": "home",
+    "channel_up": "pageup",
+    "channel_down": "pagedown",
+    "volume_up": "volumeup",
+    "volume_down": "volumedown",
+    "mute": "mute",
+    "navigation_up": "up",
+    "navigation_down": "down",
+    "navigation_left": "left",
+    "navigation_right": "right",
+    "confirm": "enter",
+    "last_channel": "f1",
+    "toggle_subtitles": "v",
+    "cycle_subtitles": "j",
+    "cycle_audio": "a",
+    "power_stop": "end",
+    "exit": null
+  }
+}
