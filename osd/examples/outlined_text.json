@@ -1,0 +1,11 @@
+[
+	{
+	    "halign": "LEFT",
+	    "valign": "TOP",
+	    "font_size": 40,
+	    "text_color": [ 0, 255, 0, 200 ],
+	    "text_outline_width": 3,
+	    "text_outline_color": [ 0, 0, 0, 255 ],
+	    "format_text": "{channel_number} - {network_name}"
+	}
+]

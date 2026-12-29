@@ -10,8 +10,8 @@ sys.path.insert(0, str(project_root))
 from pydantic import BaseModel
 
 from PySide6.QtWidgets import QApplication, QWidget
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPen
-from PySide6.QtCore import Qt, QElapsedTimer, QTimer
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPainterPath, QPen, QPixmap, QTransform
+from PySide6.QtCore import Qt, QElapsedTimer, QPoint, QTimer
 
 from fs42.osd.osd_layout import HAlignment, VAlignment, frac_to_margin_px, frac_to_size_px, resolve_top_left
 from fs42.osd.logo_display import LogoDisplay, LogoDisplayConfig
@@ -61,6 +61,8 @@ class StatusDisplayConfig(BaseModel):
     valign: VAlignment = VAlignment.TOP
     format_text: str = "{channel_number} - {network_name}"
     text_color: tuple[int, int, int, int] = (0, 255, 0, 200)
+    text_outline_width: float = 0.0
+    text_outline_color: tuple[int, int, int, int] = (0, 0, 0, 255)
     font_size: int = 40
     expansion_factor: float = 1.0
     font: str | None = None
@@ -74,6 +76,9 @@ class StatusDisplay(object):
         self.config = config
         self._font = resolve_font(self.config.font, self.config.font_size)
         self._string = ""
+        self._outlined_key = None
+        self._outlined_pixmap = None
+        self._outlined_offset = QPoint()
 
         self.time_since_change = 0
         self.last_status = None  # Track the last status to detect changes
@@ -113,6 +118,43 @@ class StatusDisplay(object):
         self.time_since_change += dt
         self.check_status()
 
+    def _render_outlined(self, pixel_ratio: float):
+        key = (self._string, pixel_ratio)
+        if key == self._outlined_key:
+            return
+        self._outlined_key = key
+
+        path = QPainterPath()
+        path.addText(0, 0, self._font, self._string)
+        path.setFillRule(Qt.WindingFill)
+        scale = self.config.expansion_factor
+        path = QTransform.fromScale(scale, scale).map(path)
+
+        width = self.config.text_outline_width
+        pad = width + 1
+        bounds = path.boundingRect().adjusted(-pad, -pad, pad, pad).toAlignedRect()
+        pixmap = QPixmap(bounds.size() * pixel_ratio)
+        pixmap.setDevicePixelRatio(pixel_ratio)
+        pixmap.fill(Qt.transparent)
+
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.translate(-bounds.topLeft())
+        # Half of a stroke falls inside the path, so double it and cut the letters
+        # back out; otherwise the outline shows through translucent text.
+        pen = QPen(QColor(*self.config.text_outline_color), width * 2)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.strokePath(path, pen)
+        painter.setCompositionMode(QPainter.CompositionMode_DestinationOut)
+        painter.fillPath(path, Qt.black)
+        painter.setCompositionMode(QPainter.CompositionMode_Plus)
+        painter.fillPath(path, QColor(*self.config.text_color))
+        painter.end()
+
+        self._outlined_pixmap = pixmap
+        self._outlined_offset = bounds.topLeft()
+
     def draw(self, painter: QPainter, screen_w: float, screen_h: float):
         if self.time_since_change >= self.config.display_time:
             return
@@ -131,6 +173,12 @@ class StatusDisplay(object):
             self.config.halign, self.config.valign,
             x_margin_px, y_margin_px,
         )
+
+        if self.config.text_outline_width > 0:
+            self._render_outlined(painter.device().devicePixelRatioF())
+            baseline = QPoint(int(x), int(y + metrics.ascent() * self.config.expansion_factor))
+            painter.drawPixmap(baseline + self._outlined_offset, self._outlined_pixmap)
+            return
 
         painter.setPen(QColor(*self.config.text_color))
         if self.config.expansion_factor != 1.0:
