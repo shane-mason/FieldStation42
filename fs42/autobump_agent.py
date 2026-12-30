@@ -2,15 +2,13 @@ import random
 import sys
 import os
 import subprocess
-import calendar
 import logging
-import re
 from pathlib import Path
-from datetime import date, datetime
+from datetime import datetime
 
 sys.path.append(os.getcwd())
 from fs42.catalog_entry import CatalogEntry
-from fs42.slot_reader import SlotReader
+from fs42 import temporal_media
 import urllib.parse
 
 
@@ -25,15 +23,6 @@ class AutoBumpAgent:
         from fs42.station_manager import StationManager
         return f"{StationManager().local_server_url()}/static/{path}"
 
-    @staticmethod
-    def day_parts():
-        from fs42.station_manager import StationManager, DEFAULT_DAY_PARTS
-
-        try:
-            return StationManager().get_day_parts()
-        except KeyError:
-            return DEFAULT_DAY_PARTS
-        
     @staticmethod
     def bump_page_url():
         return AutoBumpAgent.static_url("bump/bump.html")
@@ -153,140 +142,13 @@ class AutoBumpAgent:
         return None
 
     @staticmethod
-    def get_temporal_date_match(name, today):
-        # Month filename or directory, e.g. January
-        if name.lower() == today.strftime("%B").lower():
-            return (2, 0)
-
-        # Exact date or date range
-        current_datetime = datetime.combine(today, datetime.min.time())
-
-        if not SlotReader._date_key_matches(name, current_datetime):
-            return None
-
-        # Exact date, e.g. April 23
-        if " - " not in name:
-            return (0, 0)
-
-        # Calculate date-range width 
-        try:
-            parts = [part.strip() for part in name.split(" - ")]
-
-            start = datetime.strptime(
-                f"{today.year} {parts[0]}", "%Y %B %d"
-            ).date()
-
-            end = datetime.strptime(
-                f"{today.year} {parts[1]}", "%Y %B %d"
-            ).date()
-
-            if start <= end:
-                width = (end - start).days
-            else:
-                year_end = date(today.year, 12, 31)
-                year_start = date(today.year, 1, 1)
-
-                width = (
-                    (year_end - start).days
-                    + (end - year_start).days
-                    + 1
-                )
-
-            month_days = calendar.monthrange(today.year, today.month)[1]
-
-            # Shorter ranges override the monthly style.
-            # Equal or longer ranges defer to the month.
-            if width < month_days:
-                return (1, width)
-            else:
-                return (3, width)
-                
-        except ValueError:
-            return None
-
-    @staticmethod
-    def is_daypart_name(name, day_parts):
-        name = name.lower().strip()
-
-        # Named dayparts, regardless of whether they match now.
-        if name in day_parts:
-            return True
-
-        # Numeric daypart ranges, e.g. 18-23 or 23-2.
-        match = re.fullmatch(r"\s*(\d{1,2})\s*-\s*(\d{1,2})\s*", name)
-
-        if match:
-            start, end = map(int, match.groups())
-            return start <= 23 and end <= 23
-
-        return False
-
-
-    @staticmethod
-    def is_temporal_date_name(name):
-        name = name.strip()
-        month_names = {month.lower() for month in calendar.month_name[1:]}
-        return name.lower() in month_names or SlotReader.is_date_key(name)
-
-    @staticmethod
-    def is_temporal_name(name, day_parts):
-        return (
-            AutoBumpAgent.is_temporal_date_name(name)
-            or AutoBumpAgent.is_daypart_name(name, day_parts)
-        )
-
-    @staticmethod
-    def is_matching_daypart(name, day_parts, now):
-
-        name = name.lower()
-        hour = now.hour
-        
-        # Named daypart
-        if name in day_parts:
-            definition = day_parts[name]
-
-            if isinstance(definition, range):
-                # Support ranges that cross midnight, e.g. range(23, 26).
-                return hour in definition or (hour + 24) in definition
-
-            if isinstance(definition, (list, tuple)):
-                return hour in definition or (hour + 24) in definition
-
-            if isinstance(definition, dict):
-                start = definition["start_hour"]
-                end = definition["end_hour"]
-            else:
-                return False
-
-        else:
-            # Numeric range, e.g. 18-23 or 23-2
-            match = re.fullmatch(
-                r"\s*(\d{1,2})\s*-\s*(\d{1,2})\s*",
-                name
-            )
-
-            if not match:
-                return False
-
-            start, end = map(int, match.groups())
-
-            if start > 23 or end > 23:
-                return False
-
-
-        if start < end:
-            return start <= hour < end
-
-        return hour >= start or hour < end
-
-    @staticmethod
     def select_from_temporal_directory(directory, media_type, day_parts, now):
         # First look for matching daypart files.
         daypart_files = [
             path for path in AutoBumpAgent.get_bg_media_files(
                 directory, media_type
             )
-            if AutoBumpAgent.is_matching_daypart(
+            if temporal_media.is_matching_daypart(
                 path.stem, day_parts, now
             )
         ]
@@ -301,7 +163,7 @@ class AutoBumpAgent:
             # Prefer named dayparts over equivalent numeric ranges.
             named = [
                 path for path in daypart_files
-                if path.stem.lower() in day_parts
+                if temporal_media.is_named_daypart(path.stem, day_parts)
             ]
 
             return str(random.choice(named or daypart_files))
@@ -310,7 +172,7 @@ class AutoBumpAgent:
         daypart_dirs = [
             path for path in directory.iterdir()
             if path.is_dir()
-            and AutoBumpAgent.is_matching_daypart(
+            and temporal_media.is_matching_daypart(
                 path.name, day_parts, now
             )
         ]
@@ -324,7 +186,7 @@ class AutoBumpAgent:
             )
             named = [
                 path for path in daypart_dirs
-                if path.name.lower() in day_parts
+                if temporal_media.is_named_daypart(path.name, day_parts)
             ]
 
             selected_dir = random.choice(named or daypart_dirs)
@@ -356,7 +218,7 @@ class AutoBumpAgent:
         now = scheduled_time or datetime.now()
         today = now.date()
 
-        day_parts = AutoBumpAgent.day_parts()
+        day_parts = temporal_media.get_day_parts()
 
         AutoBumpAgent._l.debug(
             "Checking %s temporal overrides in %s; current time: %s",
@@ -381,7 +243,7 @@ class AutoBumpAgent:
             else:
                 continue
 
-            match = AutoBumpAgent.get_temporal_date_match(
+            match = temporal_media.date_match(
                 name, today
             )
 
@@ -428,7 +290,7 @@ class AutoBumpAgent:
                     for candidate in AutoBumpAgent.get_bg_media_files(
                         path, media_type
                     )
-                    if not AutoBumpAgent.is_temporal_name(
+                    if not temporal_media.is_temporal_name(
                         candidate.stem,
                         day_parts
                     )
@@ -448,7 +310,7 @@ class AutoBumpAgent:
             path for path in AutoBumpAgent.get_bg_media_files(
                 base_dir, media_type
             )
-            if AutoBumpAgent.is_matching_daypart(
+            if temporal_media.is_matching_daypart(
                 path.stem, day_parts, now
             )
         ]
@@ -456,7 +318,7 @@ class AutoBumpAgent:
         if root_daypart_files:
             named = [
                 path for path in root_daypart_files
-                if path.stem.lower() in day_parts
+                if temporal_media.is_named_daypart(path.stem, day_parts)
             ]
 
             selected = random.choice(named or root_daypart_files)
@@ -470,7 +332,7 @@ class AutoBumpAgent:
         root_daypart_dirs = [
             path for path in base_dir.iterdir()
             if path.is_dir()
-            and AutoBumpAgent.is_matching_daypart(
+            and temporal_media.is_matching_daypart(
                 path.name, day_parts, now
             )
         ]
@@ -478,7 +340,7 @@ class AutoBumpAgent:
         if root_daypart_dirs:
             named = [
                 path for path in root_daypart_dirs
-                if path.name.lower() in day_parts
+                if temporal_media.is_named_daypart(path.name, day_parts)
             ]
 
             selected_dir = random.choice(named or root_daypart_dirs)
@@ -504,7 +366,7 @@ class AutoBumpAgent:
                 path for path in AutoBumpAgent.get_bg_media_files(
                     base_dir, media_type
                 )
-                if not AutoBumpAgent.is_temporal_name(
+                if not temporal_media.is_temporal_name(
                     path.stem,
                     day_parts
                 )

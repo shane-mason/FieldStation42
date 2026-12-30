@@ -13,7 +13,7 @@ The on-screen logo display can be configured at two levels:
 Stores the default and global settings related to Logo Display including:
 *   define default logo location display parameters (size, position, margin)
 *   define default logo display timing
-*   define a global default logo.
+*   define a global default logo, or a folder of them that changes with the season and time of day.
 *   control whether any logo is shown at all.
 
 **Example `osd.json` (LogoDisplay section only):**
@@ -43,16 +43,45 @@ Stores the default and global settings related to Logo Display including:
 *   **`type`** (string): **Required**. Must be `"LogoDisplay"` for this configuration block to be recognized.
 *   **`halign`** (string, enum: "LEFT", "RIGHT", "CENTER"): **Optional**. Default horizontal alignment of the logo.
 *   **`valign`** (string, enum: "TOP", "BOTTOM", "CENTER"): **Optional**. Default vertical alignment of the logo.
-*   **`width`** (float): **Optional**. Default logo width, fraction of screen width /2 (ex: 0.1 = 5% of half the screen).
-*   **`height`** (float): **Optional**. Default logo height, fraction of screen height /2.
+*   **`width`** (float): **Optional**. Default logo width, fraction of the screen width (ex: 0.1 = 10% of the screen).
+*   **`height`** (float): **Optional**. Default logo height, fraction of the screen height.
 *   **`x_margin`** (float): **Optional**. Default horizontal margin, fraction of screen width /2
 *   **`y_margin`** (float): **Optional**. Default vertical margin, fraction of the screen height /2
 *   **`display_time`** (float): **Optional**. Default number of seconds logo is shown after channel change or return to "FEATURE" content
 *   **`always_show`** (boolean): **Optional**. Default that if true, logo will ignore the `display_time`, but still is only displayed during "FEATURE" content
-*   **`default_logo`** (string | null): **Optional**. Path to a global default logo file.
+*   **`logo_dir`** (string | null): **Optional**. Folder of global logos, relative to the FieldStation42 directory. Default `runtime/osd-images`. See [Global Logos](#global-logos).
+*   **`default_logo`** (string | null): **Optional**. With `logo_dir`, the filename to use inside that folder. Without `logo_dir`, the path to a single global logo file.
+*   **`multi_logo`** (string): **Optional**. `"single"` (default) or `"random"`, with the same meaning as the station setting below.
 *   **`default_logo_alpha`** (float): **Optional**. Sets the default alpha (transparency) applied to logos (ex: 0.8 - 80% opacity).
-*   **`default_show_logo`** (boolean): **Optional**. Controls whether the `default_logo` is ever displayed.
-*   **`default_logo_permanent`** (boolean): **Optional**. If true, the `default_logo` will ignore `display_time` and remain visible as long as "FEATURE" content is playing.
+*   **`default_show_logo`** (boolean): **Optional**. Controls whether the global logo is ever displayed.
+*   **`default_logo_permanent`** (boolean): **Optional**. If true, the global logo will ignore `display_time` and remain visible as long as "FEATURE" content is playing.
+
+#### Global Logos
+
+The global logo is shown on any station that doesn't have a logo of its own. Put images in `runtime/osd-images`, and use subfolders to change the logo by date, weekday, time of day or show. A `LogoDisplay` block needs no other settings to use them.
+
+```
+runtime/osd-images/
+├── fs42.png                     normal
+├── October/pumpkin.png          all October
+├── October 15 - November 2/     a date range
+├── December 25/                 one day
+├── Friday/prime/                Friday prime time
+├── 18-23/                       6pm to 11pm
+└── gameshow/                    while a show from the gameshow folder is playing
+```
+
+These subfolders work exactly the same way inside a station's `logo_dir`. If several match, the most specific wins, in this order:
+
+1.  Show tag
+2.  Date, with weekday and/or day part folders inside it
+3.  Weekday, with day part folders inside it
+4.  Day part or hour range
+5.  The base folder
+
+A single date beats a date range, a shorter range beats a longer one, and a range shorter than the month beats the month. Folders with no images are skipped. Day parts come from `day_parts` in `confs/main_config.json`, or the built-in `morning`, `daytime`, `prime`, `late` and `overnight`.
+
+If the chosen folder has several images, `default_logo` is used when it's there; otherwise one is picked at random.
 
 ---
 
