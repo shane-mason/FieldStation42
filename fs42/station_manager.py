@@ -171,6 +171,7 @@ class StationManager(object):
                     "custom_holidays",
                     "api_key",
                     "standby_image",
+                    "preemptions",
                 ]
 
                 for unknown in self.station_io.unknown_main_config_keys(d):

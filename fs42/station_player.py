@@ -82,6 +82,7 @@ class PlayerState(Enum):
     PARENTAL_CONTROLS = 7
     NO_SCHEDULE = 8
     BREAK_IN = 9
+    PREEMPT = 10
 
 
 class PlayerOutcome:
@@ -91,6 +92,8 @@ class PlayerOutcome:
 
 
 class StationPlayer:
+    PREEMPTION_JINGLE = "logo4.mp3"
+
     MPV_RUNTIME_COMMANDS = {
         "toggle_subtitles": ("cycle", "sub-visibility"),
         "cycle_subtitles": ("cycle", "sub"),
@@ -216,6 +219,7 @@ class StationPlayer:
         self.on_play_point = None
         self._active_afx = None
         self._pending_response = None
+        self.hold_preemptions = False
 
     def show_text(self, text, duration=4):
         self.mpv.command("show-text", text, duration)
@@ -488,6 +492,22 @@ class StationPlayer:
         except Exception as e:
             self._l.debug(f"Could not show stream down OSD: {e}")
 
+    def _close_web(self):
+        if not self.web_process:
+            return
+        try:
+            self.web_queue.put("hide_window")
+            self.web_process.join(timeout=3)
+            if self.web_process.is_alive():
+                self._l.warning("Web process did not terminate gracefully, forcing termination")
+                self.web_process.terminate()
+                self.web_process.join(timeout=1)
+        except Exception as e:
+            self._l.error(f"Error shutting down web process: {e}")
+        finally:
+            self.web_process = None
+            self.web_queue = None
+
     def shutdown(self):
         self.current_playing_file_path = None
         # Terminate any running web process
@@ -749,8 +769,54 @@ class StationPlayer:
                 self._close_now_playing()
                 return response
 
-    def play_break_in(self, file_path):
+    def play_preemption(self, preemption):
+        self._l.info(f"Preempting programming with {preemption.video}")
+        self.hold_preemptions = True
+        try:
+            self._close_web()
+            self._close_now_playing()
+
+            bump_remaining = preemption.bump_remaining(datetime.datetime.now())
+            if bump_remaining >= 2:
+                response = self._show_preemption_bump(preemption.bump, bump_remaining)
+                if response.status != PlayerState.SUCCESS:
+                    return response
+        finally:
+            self.hold_preemptions = False
+
+        offset = preemption.video_offset(datetime.datetime.now())
+        title = preemption.bump["title"] if preemption.bump else os.path.splitext(os.path.basename(preemption.video))[0]
+        response = self.play_break_in(preemption.video, offset=offset, title=title)
+        if response.status == PlayerState.SUCCESS:
+            preemption.finish(datetime.datetime.now())
+        return response
+
+    def _show_preemption_bump(self, bump, seconds):
+        try:
+            # blanks keep the bump page from filling in its placeholder text
+            defaults = {"variation": "breaking", "subtitle": " ", "detail1": " ", "detail2": " ", "detail3": " "}
+            if not bump.get("bg_video"):
+                # music would mute the background video's own sound
+                defaults["bg_music"] = self.PREEMPTION_JINGLE
+            conf = {**defaults, **bump, "duration": seconds}
+            entry = AutoBumpAgent.message_bump(conf, AutoBumpAgent.bump_page_url(), loopmusic=False)
+            return self.show_web({"web_url": AutoBumpAgent.extract_url(entry.path), "duration": seconds})
+        except Exception as e:
+            self._l.exception(e)
+            self._l.error("Could not show the preemption autobump, going straight to the video")
+            self._close_web()
+            return PlayerOutcome(PlayerState.SUCCESS)
+
+    def play_break_in(self, file_path, offset=0, title="Break-In"):
+        self.hold_preemptions = True
+        try:
+            return self._play_break_in(file_path, offset, title)
+        finally:
+            self.hold_preemptions = False
+
+    def _play_break_in(self, file_path, offset, title):
         self._l.info(f"Break-in with file {file_path}")
+        self._close_web()
         self._close_now_playing()
         self.mpv.vf = ""
         if self._active_afx:
@@ -759,6 +825,9 @@ class StationPlayer:
         self.mpv.command("playlist-clear")
         self.mpv.loop_playlist = "no"
         self.mpv.loop_file = "no"
+        if offset:
+            # otherwise the seek could land on the outgoing video
+            self.mpv.stop()
         self.mpv.command("loadfile", file_path, "replace")
         self.current_playing_file_path = file_path
 
@@ -767,7 +836,7 @@ class StationPlayer:
                 "playing",
                 self.station_config["network_name"],
                 self.station_config["channel_number"],
-                "Break-In",
+                title,
                 file_path=file_path,
             )
 
@@ -780,6 +849,8 @@ class StationPlayer:
             try:
                 if not started:
                     started = self.mpv.time_pos is not None
+                    if started and offset:
+                        self._seek_with_verify(file_path, offset, timeout_seconds)
                 elif self.mpv.idle_active:
                     self._l.info("Break-in finished, returning to programming")
                     return PlayerOutcome(PlayerState.SUCCESS)
@@ -1211,19 +1282,7 @@ class StationPlayer:
                                 last_osd_refresh = _now
 
                         if time_remaining <= 0:
-                            if self.web_process:
-                                try:
-                                    self.web_queue.put("hide_window")
-                                    self.web_process.join(timeout=3)
-                                    if self.web_process.is_alive():
-                                        self._l.warning("Web process did not terminate gracefully, forcing termination")
-                                        self.web_process.terminate()
-                                        self.web_process.join(timeout=1)
-                                except Exception as e:
-                                    self._l.error(f"Error shutting down web process: {e}")
-                                finally:
-                                    self.web_process = None
-                                    self.web_queue = None
+                            self._close_web()
                             keep_waiting = False
                         else:
                             # debounce time
@@ -1241,19 +1300,7 @@ class StationPlayer:
                                             self.mpv.command("show-text", "", 1)
                                         except Exception:
                                             pass
-                                    if self.web_process:
-                                        try:
-                                            self.web_queue.put("hide_window")
-                                            self.web_process.join(timeout=2)
-                                            if self.web_process.is_alive():
-                                                self._l.warning("Web process did not terminate gracefully on channel change, forcing termination")
-                                                self.web_process.terminate()
-                                                self.web_process.join(timeout=1)
-                                        except Exception as e:
-                                            self._l.error(f"Error shutting down web process on channel change: {e}")
-                                        finally:
-                                            self.web_process = None
-                                            self.web_queue = None
+                                    self._close_web()
                                 return response
                 else:
                     return PlayerOutcome(PlayerState.FAILED)

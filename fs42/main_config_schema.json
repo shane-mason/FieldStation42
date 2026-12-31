@@ -165,6 +165,34 @@
       "minimum": 1,
       "description": "Seconds to wait for a video or stream to start before giving up."
     },
+    "preemptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["video", "when"],
+        "additionalProperties": false,
+        "properties": {
+          "video": {"type": "string", "minLength": 1},
+          "when": {"type": "string", "minLength": 1},
+          "channels": {
+            "oneOf": [
+              {"type": "string", "enum": ["all"]},
+              {"type": "array", "items": {"type": "integer"}, "minItems": 1}
+            ]
+          },
+          "autobump": {
+            "type": "object",
+            "required": ["title"],
+            "properties": {
+              "title": {"type": "string", "minLength": 1},
+              "subtitle": {"type": "string"},
+              "duration": {"type": "number", "minimum": 2}
+            }
+          }
+        }
+      },
+      "description": "Videos that interrupt programming at a set date and time, with an optional autobump first."
+    },
     "follow_static_symlinks": {
       "type": "boolean",
       "description": "Serve files through symlinks that point outside the static folders. Only turn this on if you control what those links point to."

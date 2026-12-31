@@ -431,6 +431,7 @@ class StationIO:
 
     def validate_main_config(self, conf):
         import jsonschema
+        from fs42.preemption import parse_when
         from fs42.station_manager import DEFAULT_DAY_PARTS
 
         validator = jsonschema.Draft7Validator(self.load_main_config_schema())
@@ -453,6 +454,13 @@ class StationIO:
             if re.search(r"[\s._-]", word):
                 return False, (f"title_uppercase_words.{i}: '{word}' must be a single word "
                                "without spaces, dots, dashes or underscores")
+
+        for i, preemption in enumerate(conf.get("preemptions", [])):
+            try:
+                parse_when(preemption["when"])
+            except ValueError:
+                return False, (f"preemptions.{i}.when: '{preemption['when']}' isn't a valid date and time. "
+                               "Use a format like '2026-12-31T23:50:00', or '12-31T23:50:00' for every year.")
 
         holidays = conf.get("custom_holidays", {})
         for name, date in holidays.items():

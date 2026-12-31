@@ -58,6 +58,7 @@ class StationBump {
         // Set content
         this.mainTitle.textContent = this.config.title;
         this.subtitle.textContent = this.config.subtitle;
+        this.subtitle.parentElement.style.display = this.config.subtitle.trim() ? '' : 'none';
 
         // Handle nextUp shows or regular details
         if (this.config.nextUp) {
@@ -108,7 +109,7 @@ class StationBump {
 
     applyVariation() {
         // Remove any existing variation classes
-        this.container.classList.remove('variation-modern', 'variation-retro', 'variation-corporate', 'variation-terminal');
+        this.container.classList.remove('variation-modern', 'variation-retro', 'variation-corporate', 'variation-terminal', 'variation-breaking');
 
         // Add the selected variation class
         this.container.classList.add(`variation-${this.config.variation}`);
@@ -138,6 +139,10 @@ class StationBump {
             },
             terminal: {
                 bgColor: '#000000',
+                fgColor: null
+            },
+            breaking: {
+                bgColor: 'linear-gradient(160deg, #6f8796 0%, #3f5a6d 45%, #22364a 100%)',
                 fgColor: null
             }
         };

@@ -25,6 +25,7 @@ from fs42.reception import (
 )
 from fs42.live_schedule_agent import LiveScheduleAgent
 from fs42.command_executor import execute_command
+from fs42.preemption import PreemptionSchedule, bumps_available
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s:%(name)s:%(message)s", level=logging.INFO
@@ -201,7 +202,18 @@ def main_loop(transition_fn, shutdown_queue=None, api_proc=None):
 
     schedule_agent = LiveScheduleAgent(manager.server_conf.get("schedule_agent"))
 
-    player = StationPlayer(manager.stations[channel_index], input_check)
+    preemptions = PreemptionSchedule(
+        manager.server_conf.get("preemptions", []),
+        show_bumps=bumps_available(manager.server_conf["headless"], api_proc is not None),
+    )
+
+    def input_or_preemption_check():
+        response = input_check()
+        if response is None and not player.hold_preemptions and preemptions.active_for(player.station_config):
+            return PlayerOutcome(PlayerState.PREEMPT)
+        return response
+
+    player = StationPlayer(manager.stations[channel_index], input_or_preemption_check)
     player.on_play_point = schedule_agent.first_play
     stand_by = StationManager().server_conf.get("standby_image", "runtime/standby.png")
     reception.degrade()
@@ -238,7 +250,11 @@ def main_loop(transition_fn, shutdown_queue=None, api_proc=None):
         if channel_conf["network_type"] in manager.no_schedule:
             schedule_agent.first_play()
 
-        if channel_conf["network_type"] == "guide" and not skip_play:
+        preemption = None if skip_play else preemptions.active_for(channel_conf)
+
+        if preemption:
+            player_state = player.play_preemption(preemption)
+        elif channel_conf["network_type"] == "guide" and not skip_play:
             logger.info("Starting the guide channel")
             player_state = player.show_guide(channel_conf)
         elif channel_conf["network_type"] == "web" and not skip_play:
@@ -247,7 +263,7 @@ def main_loop(transition_fn, shutdown_queue=None, api_proc=None):
         elif channel_conf["network_type"] == "executable" and not skip_play:
             logger.info("Starting an executable channel")
             player.stop_player()
-            player_state =  execute_command(channel_conf, input_check)
+            player_state =  execute_command(channel_conf, input_or_preemption_check)
         elif not skip_play:
             now = datetime.datetime.now()
 
@@ -358,6 +374,10 @@ def main_loop(transition_fn, shutdown_queue=None, api_proc=None):
         elif player_state.status == PlayerState.BREAK_IN:
             skip_play = True
             player_state = player.play_break_in(player_state.payload)
+
+        elif player_state.status == PlayerState.PREEMPT:
+            # nothing to do here - the top of the loop plays it
+            stuck_timer = 0
 
         elif player_state.status == PlayerState.NO_SCHEDULE:
             stuck_timer = 0

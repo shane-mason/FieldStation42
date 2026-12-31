@@ -516,3 +516,81 @@ body {
     content: '  • ';
     color: #00ff00;
 }
+
+/* VARIATION 5: Breaking (90s network news, laid out for a title and subtitle only) */
+.bump-container.variation-breaking {
+    background: linear-gradient(160deg, #6f8796 0%, #3f5a6d 45%, #22364a 100%);
+}
+
+.bump-container.variation-breaking::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+        0deg,
+        rgba(255, 255, 255, 0.05) 0,
+        rgba(255, 255, 255, 0.05) 0.6vh,
+        transparent 0.6vh,
+        transparent 2.4vh
+    );
+    pointer-events: none;
+    z-index: 2;
+}
+
+.bump-container.variation-breaking.video-bg::before {
+    display: none;
+}
+
+.bump-container.variation-breaking .content-area {
+    padding: 6vh 0;
+}
+
+.bump-container.variation-breaking .title-section {
+    width: 100%;
+    margin: 0;
+    padding: 4vh 8vw;
+    background: linear-gradient(180deg, #24405c 0%, #172b42 55%, #101f31 100%);
+    border-top: 0.7vh solid #c9b27c;
+    border-bottom: 0.7vh solid #c9b27c;
+    box-shadow: 0 1vh 3vh rgba(0, 0, 0, 0.4);
+    animation: breakingWipe 0.6s ease-out both;
+}
+
+.bump-container.variation-breaking .main-title {
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: min(9.5vw, 15vh);
+    font-weight: 700;
+    color: #f6f0e0;
+    text-transform: none;
+    letter-spacing: 0;
+    line-height: 1.1;
+    text-shadow: 0.3vh 0.3vh 0 #0a1420;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+}
+
+.bump-container.variation-breaking .subtitle-section {
+    width: 100%;
+    margin: 0;
+    padding: 2.2vh 8vw;
+    background: linear-gradient(180deg, #e9e2cf 0%, #cfc5aa 100%);
+    animation: breakingWipe 0.6s ease-out 0.35s both;
+}
+
+.bump-container.variation-breaking .subtitle {
+    font-size: min(5vw, 7.5vh);
+    font-weight: 500;
+    color: #1b2f45;
+    letter-spacing: 0;
+    line-height: 1.2;
+    text-wrap: balance;
+}
+
+.bump-container.variation-breaking .details-section {
+    display: none;
+}
+
+@keyframes breakingWipe {
+    from { clip-path: inset(-5vh 100% -5vh 0); }
+    to { clip-path: inset(-5vh 0 -5vh 0); }
+}
