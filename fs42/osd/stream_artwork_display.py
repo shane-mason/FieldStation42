@@ -1,31 +1,23 @@
 import json
 from pathlib import Path
 
-from pydantic import BaseModel
 from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtCore import Qt
 
 from fs42.station_manager import StationManager
 from fs42.osd.content_classifier import ContentType, classify_current_content
+from fs42.osd.osd_config import StreamArtworkDisplayConfig
+from fs42.osd.preview import draw_placeholder
 from fs42.osd.osd_layout import (HAlignment, VAlignment, frac_to_margin_px, frac_to_size_px, resolve_top_left)
 
 project_root = Path(__file__).parent.parent.parent
 SOCKET_FILE = "runtime/stream_metadata.socket"
 
 
-class StreamArtworkDisplayConfig(BaseModel):
-    halign: HAlignment = HAlignment.CENTER
-    valign: VAlignment = VAlignment.CENTER
-    width: float = 0.28125
-    height: float = 0.5
-    x_margin: float = 0.0
-    y_margin: float = 0.0
-    alpha: float = 1.0
-
-
 class StreamArtworkDisplay:
-    def __init__(self, config: StreamArtworkDisplayConfig):
+    def __init__(self, config: StreamArtworkDisplayConfig, preview: bool = False):
         self.config = config
+        self.preview = preview
         self.artwork_path = None
         self.pixmap = QPixmap()
         self.needs_scaling = True
@@ -104,7 +96,7 @@ class StreamArtworkDisplay:
         self.check_status()
 
     def draw(self, painter: QPainter, screen_w: float, screen_h: float):
-        if self.pixmap.isNull():
+        if self.pixmap.isNull() and not self.preview:
             return
         if self.channel_config.get("show_streamart", True) is False:
             return
@@ -162,6 +154,10 @@ class StreamArtworkDisplay:
 
         # Fit the artwork inside the configured area without distorting it.
         if w <= 0 or h <= 0:
+            return
+
+        if self.pixmap.isNull():
+            draw_placeholder(painter, x, y, w, h, "ARTWORK")
             return
 
         if self.needs_scaling:

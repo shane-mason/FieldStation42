@@ -2,8 +2,6 @@ import json
 import sys
 from pathlib import Path
 
-from pydantic import BaseModel
-
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtCore import QRectF
 
@@ -13,32 +11,17 @@ sys.path.insert(0, str(project_root))
 from fs42 import osd_image_selector
 from fs42.station_manager import StationManager
 from fs42.osd.content_classifier import ContentType, classify_current_content
+from fs42.osd.osd_config import LogoDisplayConfig
+from fs42.osd.preview import draw_placeholder
 from fs42.osd.osd_layout import HAlignment, VAlignment, frac_to_margin_px, frac_to_size_px, resolve_top_left
 
 SOCKET_FILE = "runtime/play_status.socket"
 
 
-class LogoDisplayConfig(BaseModel):
-    halign: HAlignment = HAlignment.RIGHT
-    valign: VAlignment = VAlignment.TOP
-    width: float = 0.112
-    height: float = 0.15
-    x_margin: float = 0.05
-    y_margin: float = 0.05
-    logo_mapping: dict[str, str] = {}
-    logo_dir: str | None = None
-    default_logo: str | None = None
-    multi_logo: str = "single"
-    always_show: bool = False
-    display_time: float = 5.0
-    default_show_logo: bool = True
-    default_logo_permanent: bool = False
-    default_logo_alpha: float = 1.0
-
-
 class LogoDisplay(object):
-    def __init__(self, config: LogoDisplayConfig):
+    def __init__(self, config: LogoDisplayConfig, preview: bool = False):
         self.config = config
+        self.preview = preview
         self.station_manager = StationManager()
 
         self.current_logo_frames: list[QPixmap] = []
@@ -56,6 +39,8 @@ class LogoDisplay(object):
         self.is_displaying_osd_default_logo: bool = False
 
         self.check_status()
+        if preview and not self.current_channel_info:
+            self.load_logo_for_channel({})
 
     # -------------------------------------------------------------------------
     # Status reading and content tracking
@@ -270,13 +255,13 @@ class LogoDisplay(object):
                 ) % len(self.current_logo_frames)
 
     def draw(self, painter: QPainter, screen_w: float, screen_h: float) -> None:
-        if (
-            not self.current_logo_frames
-            or self.current_frame_index >= len(self.current_logo_frames)
-        ):
-            return
-
-        if self.current_content_type != ContentType.FEATURE:
+        has_logo = self.current_frame_index < len(self.current_logo_frames)
+        if self.preview:
+            if self.channel_config.get("show_logo", True) is False:
+                return
+            if not has_logo and not self.config.default_show_logo:
+                return
+        elif not has_logo or self.current_content_type != ContentType.FEATURE:
             return
 
         if self.is_displaying_osd_default_logo:
@@ -292,7 +277,8 @@ class LogoDisplay(object):
         )
 
         if (
-            not permanent
+            not self.preview
+            and not permanent
             and not self.config.always_show
             and self.time_since_change >= display_time
         ):
@@ -322,6 +308,10 @@ class LogoDisplay(object):
         x_margin_px = frac_to_margin_px(x_margin, screen_w)
         y_margin_px = frac_to_margin_px(y_margin, screen_h)
         x, y = resolve_top_left(screen_w, screen_h, w, h, halign, valign, x_margin_px, y_margin_px)
+
+        if not has_logo:
+            draw_placeholder(painter, x, y, w, h, "LOGO")
+            return
 
         pixmap = self.current_logo_frames[self.current_frame_index]
 

@@ -1,27 +1,35 @@
 import json
 import re
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 
 project_root = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(project_root))
 
-from pydantic import BaseModel
-
 from PySide6.QtWidgets import QApplication, QWidget
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPainterPath, QPen, QPixmap, QTransform
 from PySide6.QtCore import Qt, QElapsedTimer, QPoint, QTimer
 
-from fs42.osd.osd_layout import HAlignment, VAlignment, frac_to_margin_px, frac_to_size_px, resolve_top_left
-from fs42.osd.logo_display import LogoDisplay, LogoDisplayConfig
-from fs42.osd.rating_display import RatingDisplay, RatingDisplayConfig
+from fs42.osd.osd_config import (
+    LogoDisplayConfig,
+    RatingDisplayConfig,
+    StatusDisplayConfig,
+    StreamArtworkDisplayConfig,
+    VolumeDisplayConfig,
+)
+from fs42.osd.osd_files import STATUS_PATH, ConfigFile, PreviewFile, write_json
+from fs42.osd.osd_layout import frac_to_margin_px, frac_to_size_px, resolve_top_left
+from fs42.osd.logo_display import LogoDisplay
+from fs42.osd.preview import with_samples
+from fs42.osd.rating_display import RatingDisplay
 from fs42.stream_agent import StreamAgent
-from fs42.osd.stream_artwork_display import StreamArtworkDisplay, StreamArtworkDisplayConfig
+from fs42.osd.stream_artwork_display import StreamArtworkDisplay
 
-SOCKET_FILE = "runtime/play_status.socket"
 VOLUME_SOCKET_FILE = "runtime/volume.socket"
-CONFIG_FILE_PATH = Path("osd/osd.json")
+FILE_CHECK_SECONDS = 0.5
+STATUS_WRITE_SECONDS = 10
 DEFAULT_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 _registered_font_families: dict[str, str] = {}
@@ -54,26 +62,10 @@ def resolve_font(font_path: str | None, pixel_size: int) -> QFont:
     return font
 
 
-class StatusDisplayConfig(BaseModel):
-    socket_file: str = SOCKET_FILE
-    display_time: float = 2.0
-    halign: HAlignment = HAlignment.LEFT
-    valign: VAlignment = VAlignment.TOP
-    format_text: str = "{channel_number} - {network_name}"
-    text_color: tuple[int, int, int, int] = (0, 255, 0, 200)
-    text_outline_width: float = 0.0
-    text_outline_color: tuple[int, int, int, int] = (0, 0, 0, 255)
-    font_size: int = 40
-    expansion_factor: float = 1.0
-    font: str | None = None
-    x_margin: float = 0.1
-    y_margin: float = 0.1
-    delay: float = 0.0
-
-
 class StatusDisplay(object):
-    def __init__(self, config: StatusDisplayConfig):
+    def __init__(self, config: StatusDisplayConfig, preview: bool = False):
         self.config = config
+        self.preview = preview
         self._font = resolve_font(self.config.font, self.config.font_size)
         self._string = ""
         self._outlined_key = None
@@ -83,7 +75,17 @@ class StatusDisplay(object):
         self.time_since_change = 0
         self.last_status = None  # Track the last status to detect changes
 
+        if preview:
+            self._string = self._format({})
         self.check_status()
+
+    def _format(self, status: dict) -> str:
+        if self.preview:
+            status = with_samples(status)
+        try:
+            return self.config.format_text.format_map(defaultdict(str, status))
+        except (ValueError, TypeError, AttributeError, LookupError):
+            return ""  # e.g. {season:02d} while there is no season
 
     def check_status(self, socket_file=None):
         if socket_file is None:
@@ -107,7 +109,7 @@ class StatusDisplay(object):
         status_changed = self.last_status is None or status.get("status") != self.last_status.get("status")
         self.last_status = status
 
-        new_string = self.config.format_text.format_map(defaultdict(str, status))
+        new_string = self._format(status)
         # Reset timer if text changed OR if status changed (like stopped->playing)
         if new_string != self._string or status_changed:
             self.time_since_change = -self.config.delay
@@ -156,7 +158,7 @@ class StatusDisplay(object):
         self._outlined_offset = bounds.topLeft()
 
     def draw(self, painter: QPainter, screen_w: float, screen_h: float):
-        if self.time_since_change >= self.config.display_time:
+        if not self.preview and self.time_since_change >= self.config.display_time:
             return
         if not self._string:
             return
@@ -191,23 +193,11 @@ class StatusDisplay(object):
             painter.drawText(int(x), int(y + metrics.ascent()), self._string)
 
 
-class VolumeDisplayConfig(BaseModel):
-    display_time: float = 5.0
-    halign: HAlignment = HAlignment.CENTER
-    valign: VAlignment = VAlignment.BOTTOM
-    color: tuple[int, int, int, int] = (0, 255, 0, 200)
-    width: float = 0.4
-    height: float = 0.04
-    x_margin: float = 0.1
-    y_margin: float = 0.375
-    border_thickness: float = 2.0
-    padding: float = 0.008
-
-
 class VolumeDisplay(object):
-    def __init__(self, config: VolumeDisplayConfig):
+    def __init__(self, config: VolumeDisplayConfig, preview: bool = False):
         self.config = config
-        self.volume = 0.0
+        self.preview = preview
+        self.volume = 0.6 if preview else 0.0
         # Start hidden until we actually see a volume message.
         self.time_since_change = float("inf")
 
@@ -256,7 +246,7 @@ class VolumeDisplay(object):
         self.check_volume()
 
     def draw(self, painter: QPainter, screen_w: float, screen_h: float):
-        if self.time_since_change >= self.config.display_time:
+        if not self.preview and self.time_since_change >= self.config.display_time:
             return
 
         w = frac_to_size_px(self.config.width, screen_w)
@@ -285,66 +275,29 @@ class VolumeDisplay(object):
             painter.drawRect(int(x + pad_x), int(y + pad_y), int(inner_w), int(inner_h))
 
 
-def load_objects() -> list:
-    objects = []
+DISPLAYS = {
+    StatusDisplayConfig: StatusDisplay,
+    LogoDisplayConfig: LogoDisplay,
+    RatingDisplayConfig: RatingDisplay,
+    StreamArtworkDisplayConfig: StreamArtworkDisplay,
+    VolumeDisplayConfig: VolumeDisplay,
+}
 
-    if CONFIG_FILE_PATH.exists():
-        with open(CONFIG_FILE_PATH, "r") as f:
-            config_dict = json.load(f)
-            for obj in config_dict:
-                if "type" not in obj:
-                    obj["type"] = "StatusDisplay"
-                if obj["type"] == "StatusDisplay":
-                    del obj["type"]
-                    config = StatusDisplayConfig.model_validate(obj)
-                    objects.append(StatusDisplay(config))
-                elif obj["type"] == "LogoDisplay":
-                    del obj["type"]
-                    config = LogoDisplayConfig.model_validate(obj)
-                    objects.append(LogoDisplay(config))
-                elif obj["type"] == "RatingDisplay":
-                    del obj["type"]
-                    config = RatingDisplayConfig.model_validate(obj)
-                    objects.append(RatingDisplay(config))
-                elif obj["type"] == "StreamArtworkDisplay":
-                    del obj["type"]
-                    config = StreamArtworkDisplayConfig.model_validate(obj)
-                    objects.append(StreamArtworkDisplay(config))
-                elif obj["type"] == "HybridDisplay":
-                    del obj["type"]
-                    config_status = StatusDisplayConfig.model_validate(obj)
-                    config_logo = LogoDisplayConfig.model_validate(obj)
-                    status_osd = StatusDisplay(config_status)
-                    status_logo = LogoDisplay(config_logo)
-                    objects.append(status_logo)
-                    objects.append(status_osd)
-                elif obj["type"] == "VolumeDisplay":
-                    del obj["type"]
-                    config = VolumeDisplayConfig.model_validate(obj)
-                    objects.append(VolumeDisplay(config))
-                else:
-                    print(f"Unrecognized osd object type: {obj['type']}")
-    else:
-        config = StatusDisplayConfig()
-        objects.append(StatusDisplay(config))
 
-    # Always show a volume meter unless one was explicitly configured. Match its
-    # color to the first StatusDisplay so it blends with the rest of the OSD.
-    if not any(isinstance(obj, VolumeDisplay) for obj in objects):
-        volume_config = VolumeDisplayConfig()
-        for obj in objects:
-            if isinstance(obj, StatusDisplay):
-                volume_config.color = obj.config.text_color
-                break
-        objects.append(VolumeDisplay(volume_config))
-
-    return objects
+def build_objects(configs: list, preview: bool = False) -> list:
+    return [DISPLAYS[type(config)](config, preview) for config in configs]
 
 
 class OsdWindow(QWidget):
-    def __init__(self, objects: list):
+    def __init__(self):
         super().__init__()
-        self.objects = objects
+        self.config_file = ConfigFile()
+        self.preview_file = PreviewFile()
+        self.objects = []
+        self.preview_objects = None
+        self._since_file_check = 0.0
+        self._status_written_at = 0.0
+        self._last_status = None
 
         self.setWindowFlags(
             Qt.FramelessWindowHint
@@ -365,6 +318,10 @@ class OsdWindow(QWidget):
         if geom is not None:
             self.setGeometry(geom)
 
+        self.config_file.poll()
+        self.objects = build_objects(self.config_file.configs)
+        self._check_files()
+
         self._elapsed = QElapsedTimer()
         self._elapsed.start()
         self._last_ns = self._elapsed.nsecsElapsed()
@@ -373,12 +330,50 @@ class OsdWindow(QWidget):
         self.timer.timeout.connect(self._tick)
         self.timer.start(int(1000 / 30))  # ~30 FPS, matching the old glfw.wait_events_timeout cadence
 
+    def _check_files(self):
+        if self.config_file.poll():
+            self.objects = build_objects(self.config_file.configs)
+
+        if self.preview_file.poll():
+            preview = self.preview_file.current
+            self.preview_objects = build_objects(preview.configs, preview=True) if preview else None
+
+        self._write_status()
+
+    def _write_status(self):
+        preview = self.preview_file.current
+        status = {
+            "width": self.width(),
+            "height": self.height(),
+            "pixel_ratio": self.devicePixelRatioF(),
+            "config_error": self.config_file.error,
+            "preview_id": preview.id if preview else None,
+            "preview_error": self.preview_file.error,
+        }
+        now = time.time()
+        if status == self._last_status and now - self._status_written_at < STATUS_WRITE_SECONDS:
+            return
+        self._last_status = status
+        self._status_written_at = now
+        try:
+            write_json(STATUS_PATH, {"time": now, **status})
+        except OSError as e:
+            print(f"[WARNING] Could not write {STATUS_PATH}: {e}")
+
+    def _visible_objects(self) -> list:
+        return self.objects if self.preview_objects is None else self.preview_objects
+
     def _tick(self):
         now_ns = self._elapsed.nsecsElapsed()
         dt = (now_ns - self._last_ns) / 1e9
         self._last_ns = now_ns
 
-        for obj in self.objects:
+        self._since_file_check += dt
+        if self._since_file_check >= FILE_CHECK_SECONDS:
+            self._since_file_check = 0.0
+            self._check_files()
+
+        for obj in self._visible_objects():
             obj.update(dt)
 
         self.update()
@@ -391,7 +386,7 @@ class OsdWindow(QWidget):
 
         w, h = self.width(), self.height()
         # Draw objects with StatusDisplay on top, same ordering as before.
-        for obj in sorted(self.objects, key=lambda o: isinstance(o, StatusDisplay)):
+        for obj in sorted(self._visible_objects(), key=lambda o: isinstance(o, StatusDisplay)):
             obj.draw(painter, w, h)
 
         painter.end()
@@ -399,13 +394,12 @@ class OsdWindow(QWidget):
 
 def main():
     app = QApplication(sys.argv)
-    objects = load_objects()
-    
+
     stream_agent = StreamAgent()
     stream_agent.start()
     app.aboutToQuit.connect(stream_agent.stop)
     
-    window = OsdWindow(objects)
+    window = OsdWindow()
     window.show()
     sys.exit(app.exec())
 

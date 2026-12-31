@@ -1,14 +1,13 @@
 import json
 from pathlib import Path
 
-from pydantic import BaseModel
 from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtCore import QRectF
 
 from fs42.osd.content_classifier import ContentType, classify_current_content
+from fs42.osd.osd_config import RatingDisplayConfig
+from fs42.osd.preview import SAMPLES, draw_placeholder
 from fs42.osd.osd_layout import (
-    HAlignment,
-    VAlignment,
     frac_to_margin_px,
     frac_to_size_px,
     resolve_top_left,
@@ -18,22 +17,10 @@ project_root = Path(__file__).parent.parent.parent
 SOCKET_FILE = "runtime/play_status.socket"
 
 
-class RatingDisplayConfig(BaseModel):
-    directory: str = "runtime/ratings"
-    halign: HAlignment = HAlignment.RIGHT
-    valign: VAlignment = VAlignment.TOP
-    width: float = 0.08
-    height: float = 0.10
-    x_margin: float = 0.02
-    y_margin: float = 0.22
-    alpha: float = 1.0
-    display_time: float = 12.0
-    always_show: bool = False
-
-
 class RatingDisplay:
-    def __init__(self, config: RatingDisplayConfig):
+    def __init__(self, config: RatingDisplayConfig, preview: bool = False):
         self.config = config
+        self.preview = preview
         self.rating = None
         self.title = None
         self.network_name = None
@@ -87,6 +74,9 @@ class RatingDisplay:
         new_title = status.get("title")
         new_network = status.get("network_name")
 
+        if self.preview:
+            new_rating = new_rating or SAMPLES["content_rating"]
+
         new_type = classify_current_content()
 
         # Restart the display timer for a new program, channel, or rating.
@@ -104,7 +94,7 @@ class RatingDisplay:
         self.current_content_type = new_type
 
         # Never carry a rating bug into interstitials or other non-feature content.
-        if new_type != ContentType.FEATURE:
+        if new_type != ContentType.FEATURE and not self.preview:
             self.pixmap = QPixmap()
 
         # A missing rating or missing image means there is nothing to display.
@@ -116,20 +106,21 @@ class RatingDisplay:
         self.check_status()
 
     def draw(self, painter: QPainter, screen_w: float, screen_h: float):
-        if self.pixmap.isNull():
-            return
+        if not self.preview:
+            if self.pixmap.isNull():
+                return
 
-        if self.current_content_type not in (
-            ContentType.FEATURE,
-            ContentType.STREAM,
-        ):
-            return
+            if self.current_content_type not in (
+                ContentType.FEATURE,
+                ContentType.STREAM,
+            ):
+                return
 
-        if (
-            not self.config.always_show
-            and self.time_since_change >= self.config.display_time
-        ):
-            return
+            if (
+                not self.config.always_show
+                and self.time_since_change >= self.config.display_time
+            ):
+                return
 
         w = frac_to_size_px(self.config.width, screen_w)
         h = frac_to_size_px(self.config.height, screen_h)
@@ -146,6 +137,10 @@ class RatingDisplay:
             x_margin_px,
             y_margin_px,
         )
+
+        if self.pixmap.isNull():
+            draw_placeholder(painter, x, y, w, h, self.rating or "RATING")
+            return
 
         painter.save()
         painter.setOpacity(self.config.alpha)
